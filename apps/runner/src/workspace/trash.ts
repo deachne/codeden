@@ -25,6 +25,23 @@ export function trashDir(home: string): string {
 /** The earliest time a trash entry's stamp may name (older ones are not CodeDen's). */
 const EARLIEST_STAMP = Date.UTC(2025, 0, 1);
 
+/** The project, session and move time a trash entry's name carries, or null if it isn't one. */
+function parseTrashName(
+  name: string,
+): { project: string; session: string; trashedAt: number } | null {
+  const match = /^(.+)-([a-z0-9]{4,8})-([a-z0-9]{8,})$/.exec(name);
+  if (!match) return null;
+  const [, project = "", session = "", stamp = ""] = match;
+  const trashedAt = Number.parseInt(stamp.slice(0, 8), 36);
+  if (!(trashedAt >= EARLIEST_STAMP && trashedAt <= Date.now() + 24 * 60 * 60_000)) return null;
+  return { project, session, trashedAt };
+}
+
+/** When a trash entry was moved there, read from its name; null if the name isn't CodeDen's. */
+export function trashedAtOf(name: string): number | null {
+  return parseTrashName(name)?.trashedAt ?? null;
+}
+
 /**
  * Where a trash entry came from and when it was moved there. Its name is
  * `<project>-<session>-<stamp>` (`moveToTrash`): the session folder is letters and digits
@@ -35,13 +52,31 @@ export function trashOrigin(
   home: string,
   name: string,
 ): { path: string; trashedAt: number } | null {
-  const match = /^(.+)-([a-z0-9]{4,8})-([a-z0-9]{8,})$/.exec(name);
-  if (!match) return null;
-  const [, project = "", session = "", stamp = ""] = match;
-  const trashedAt = Number.parseInt(stamp.slice(0, 8), 36);
-  if (!(trashedAt >= EARLIEST_STAMP && trashedAt <= Date.now() + 24 * 60 * 60_000)) return null;
-  const path = join(resolve(home), "wt", project, session);
-  return isManagedWorktreePath(home, path) ? { path, trashedAt } : null;
+  const parsed = parseTrashName(name);
+  if (!parsed) return null;
+  const path = join(resolve(home), "wt", parsed.project, parsed.session);
+  return isManagedWorktreePath(home, path) ? { path, trashedAt: parsed.trashedAt } : null;
+}
+
+/** A trashed folder that still can't be deleted after this many days gets a loud log line. */
+export const STUCK_TRASH_DAYS = 7;
+
+/**
+ * The log lines for a trash entry whose deletion failed: the plain failure, plus, once the
+ * folder has sat in the trash for `STUCK_TRASH_DAYS` or more, a line saying how long and that
+ * it still takes up disk space, so a folder locked for weeks doesn't look like a fresh failure.
+ */
+export function trashFailureLines(name: string, error: unknown, now = Date.now()): string[] {
+  const message = error instanceof Error ? error.message : String(error);
+  const lines = [`worktree trash: ${message}`];
+  const trashedAt = trashedAtOf(name);
+  const days = trashedAt === null ? 0 : Math.floor((now - trashedAt) / (24 * 60 * 60_000));
+  if (days >= STUCK_TRASH_DAYS) {
+    lines.push(
+      `worktree trash: ${name} has been stuck for ${days} days and is still taking up disk space. ${message} Close whatever is using it (a terminal, dev server or editor); it is cleaned up on the next removal or runner start.`,
+    );
+  }
+  return lines;
 }
 
 /**
@@ -127,9 +162,9 @@ export function emptyTrash(home: string, opts: TrashOptions = {}): Promise<void>
         run.again = false;
         const entries = await readdir(trash).catch(() => [] as string[]);
         for (const name of entries) {
-          await deleteTrashed(home, name, opts).catch((error: unknown) =>
-            opts.log?.(`worktree trash: ${error instanceof Error ? error.message : String(error)}`),
-          );
+          await deleteTrashed(home, name, opts).catch((error: unknown) => {
+            for (const line of trashFailureLines(name, error)) opts.log?.(line);
+          });
         }
       }
     } finally {
