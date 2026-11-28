@@ -15,7 +15,7 @@ import type { FactoryContext } from "./context";
 export const EXISTING_IDEAS_MAX = 80;
 
 /** How long the scout's round waits for the Ideas repository before using the stored list. */
-const IDEAS_REPO_TIMEOUT_MS = 8_000;
+export const IDEAS_REPO_TIMEOUT_MS = 8_000;
 
 /** The key two titles share when they mean the same: loose, or the exact one for all-filler titles. */
 export function sameIdeaKey(title: string): string {
@@ -62,7 +62,7 @@ export async function existingIdeas(
   return [...out.values()].slice(0, EXISTING_IDEAS_MAX);
 }
 
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("timed out")), ms);

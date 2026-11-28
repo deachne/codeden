@@ -42,6 +42,12 @@ export const InboxItemKind = z.enum([
    */
   "parked_ideas",
   /**
+   * The owner's own ideas for a project, brought up by its PM from the Ideas repository
+   * (`projectIdeasCard`): one card per project with Plan it and Not now on each idea. A nudge like
+   * `parked_ideas`: nothing waits on it, and nothing is built from it without the owner's yes.
+   */
+  "project_ideas",
+  /**
    * A project added while its plan isn't approved (§8.5): one card per project, "Plan this
    * project?", with Plan with me. It says so once a plan is handed over, and CodeDen resolves it
    * when the owner approves the plan.
@@ -157,7 +163,7 @@ export function inboxWaitsOnYou(item: Pick<InboxItem, "kind" | "priority" | "not
 
 /** Whether an open item counts toward "waiting on you" and the badges: a nudge does not. */
 export function inboxCountsAsWaiting(item: Pick<InboxItem, "kind">): boolean {
-  return item.kind !== "parked_ideas";
+  return item.kind !== "parked_ideas" && item.kind !== "project_ideas";
 }
 
 /**

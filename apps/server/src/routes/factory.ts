@@ -28,6 +28,7 @@ import {
 } from "@codeden/contracts";
 import { Hono } from "hono";
 import type { AppServices } from "../services/container";
+import { badRequest } from "../services/errors";
 import { jsonBody, queryOf } from "./validate";
 
 /**
@@ -40,6 +41,8 @@ import { jsonBody, queryOf } from "./validate";
  * `factory/parked-ideas` lists the scout's parked ideas still shown; `.../:ideaId/build` files one as
  * a factory issue (status `building`) and `.../:ideaId/not-now` hides it (404 `parked_idea_not_found`,
  * 409 `parked_idea_building`).
+ * `factory/project-ideas/:number/not-now` and `.../plan-it` act on one idea of the project's ideas card (404
+ * `project_idea_not_found` unless it is on the open card).
  * `owner-checks` lists the owner's checks and their latest runs; `POST owner-checks` writes one
  * (409 `owner_checks_full`), `PUT`/`DELETE owner-checks/:checkId` edit or remove one (404
  * `owner_check_not_found`), and `POST owner-checks/run` runs them on a session's branch or a work
@@ -55,6 +58,13 @@ import { jsonBody, queryOf } from "./validate";
  * `factory/release/approve` releases the release branch's batch into the default branch (release
  * mode, #4; 409 `release_mode_off`, `release_not_ready` or `release_conflict`).
  */
+/** An idea's issue number from the URL. */
+function ideaNumber(raw: string): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) throw badRequest("Not an idea number", "bad_idea_number");
+  return n;
+}
+
 export function projectFactoryRoutes(s: AppServices) {
   const f = s.factory;
   return new Hono()
@@ -173,6 +183,16 @@ export function projectFactoryRoutes(s: AppServices) {
         idea: f.setParkedIdeaAside(c.req.param("id"), c.req.param("ideaId")),
       }),
     )
+    .post("/:id/factory/project-ideas/:number/not-now", async (c) => {
+      await f.setProjectIdeaAside(c.req.param("id"), ideaNumber(c.req.param("number")));
+      return c.json({ ok: true });
+    })
+    .post("/:id/factory/project-ideas/:number/plan-it", async (c) => {
+      await f.planProjectIdea(c.req.param("id"), ideaNumber(c.req.param("number")), (text) =>
+        s.orchestration.sendToRole("pm", c.req.param("id"), { text, attachments: [] }, "queue"),
+      );
+      return c.json({ ok: true });
+    })
     .post("/:id/factory/lessons/:lessonId/check-suggestion/accept", async (c) =>
       c.json<LessonCheckAcceptResponse>({
         issue: await f.acceptLessonCheck(c.req.param("id"), c.req.param("lessonId")),
