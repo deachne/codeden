@@ -1,9 +1,10 @@
-import type {
-  BillingMode,
-  GitHubPrRef,
-  UsageDimension,
-  UsageQuery,
-  UsageReport,
+import {
+  type BillingMode,
+  DELETED_AUTOMATION_NAME,
+  type GitHubPrRef,
+  type UsageDimension,
+  type UsageQuery,
+  type UsageReport,
 } from "@codeden/contracts";
 import {
   addDays,
@@ -173,13 +174,14 @@ export function buildReport(
       byAutomation: [...byAutomation.entries()]
         .map(([automationId, a]) => ({
           automationId,
-          name: names.automation(automationId) ?? automationId,
+          name: names.automation(automationId) ?? DELETED_AUTOMATION_NAME,
           costUsd: round(a.costUsd),
           estimatedCostUsd: round(a.estimatedCostUsd),
           unpricedTurns: a.unpricedTurns,
           sessions: a.sessions.size,
         }))
-        .sort((a, b) => b.costUsd - a.costUsd),
+        // Work CodeDen could not price sorts ahead of genuinely free work at the same cost.
+        .sort((a, b) => b.costUsd - a.costUsd || b.unpricedTurns - a.unpricedTurns),
     },
     averages: {
       perSessionUsd: totals.sessions > 0 ? round(totals.costUsd / totals.sessions) : null,

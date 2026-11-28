@@ -265,6 +265,33 @@ describe("aggregation", () => {
     expect(report.automations.byAutomation[0]).toMatchObject({ unpricedTurns: 2 });
   });
 
+  it("names a deleted automation plainly, never by its id, and lists unpriced work before free work", () => {
+    const names = {
+      project: () => "P",
+      automation: (id: string) => ({ alive: "Nightly notes", free: "Free thing" })[id] ?? null,
+      session: () => null,
+      merged: () => false,
+    };
+    const rows = [
+      row({ sessionId: "s1", turnId: "t1", automationId: "free", costUsd: 0 }),
+      row({
+        sessionId: "s2",
+        turnId: "t2",
+        automationId: "mystery",
+        costUsd: 0,
+        costSource: "unpriced",
+      }),
+      row({ sessionId: "s3", turnId: "t3", automationId: "alive", costUsd: 2 }),
+    ];
+    const report = buildReport(rows, { from: "2026-11-07", to: "2026-11-07" }, "UTC", names, {});
+    const list = report.automations.byAutomation;
+    expect(list.map((a) => [a.automationId, a.name])).toEqual([
+      ["alive", "Nightly notes"],
+      ["mystery", "Deleted automation"],
+      ["free", "Free thing"],
+    ]);
+  });
+
   it("counts unpriced turns per spend bucket so a bucket of unpriced work is not shown as $0.00", () => {
     const names = {
       project: () => "P",

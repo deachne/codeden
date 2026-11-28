@@ -107,9 +107,15 @@ export class RunStore {
   /**
    * Queued or running runs of one automation in one project, not counting runs whose session
    * has stayed interrupted past {@link INTERRUPTED_RUN_LIMIT_MS} (they never resumed).
+   * A caller that has just scanned for stranded runs passes their ids as `stranded`, so the scan
+   * (event lookups per interrupted session) isn't repeated.
    */
-  activeCount(automationId: string, projectId: string, now: Date = new Date()): number {
-    const stranded = new Set(this.stranded(now).map((r) => r.id));
+  activeCount(
+    automationId: string,
+    projectId: string,
+    now: Date = new Date(),
+    stranded: ReadonlySet<string> = new Set(this.stranded(now).map((r) => r.id)),
+  ): number {
     return this.db
       .select({ id: automationRuns.id })
       .from(automationRuns)
