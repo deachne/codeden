@@ -67,7 +67,7 @@ export function picturesOnlyText(count: number): string {
  * agent knows to expect them. Without pictures, or for anything but an answer, it is unchanged.
  */
 export function withPicturesNote(response: RuntimeResponse, count: number): RuntimeResponse {
-  if (count === 0 || response.kind !== "answer") return response;
+  if (count <= 0 || response.kind !== "answer") return response;
   const ids = Object.keys(response.answers);
   const last = ids[ids.length - 1];
   if (last === undefined) return response;

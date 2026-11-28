@@ -246,7 +246,7 @@ export function QuestionCard({
               ? "Tap Approve or Deny. Typing in the chat does not answer this card."
               : item.answeredByChat
                 ? "Click an answer, or just type your reply in the chat."
-                : item.questions.some(pictureCanAnswer)
+                : item.questions.length > 0 && item.questions.every(pictureCanAnswer)
                   ? "The agent is paused until you answer. A picture alone is enough."
                   : "The agent is paused until you answer."}
         </span>

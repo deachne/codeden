@@ -138,3 +138,19 @@ describe("QuestionCard with a picture and no typed answer", () => {
     expect((send() as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("QuestionCard footer hint", () => {
+  const q = card.questions[0];
+  if (!q) throw new Error("no question");
+  it("says a picture alone is enough only when it is", () => {
+    const { unmount } = renderWithClient(<QuestionCard item={card} sessionId="s1" />);
+    expect(screen.queryByText(/A picture alone is enough/)).not.toBeNull();
+    unmount();
+    const mixed = {
+      ...card,
+      questions: [q, { ...q, id: "q2", allowFreeText: false }],
+    };
+    renderWithClient(<QuestionCard item={mixed} sessionId="s1" />);
+    expect(screen.queryByText(/A picture alone is enough/)).toBeNull();
+  });
+});
