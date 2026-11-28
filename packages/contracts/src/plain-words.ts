@@ -50,3 +50,33 @@ export function plainWordsSection(body: string | null | undefined): string | nul
   if (!text) return null;
   return text.length > PLAIN_WORDS_MAX ? `${text.slice(0, PLAIN_WORDS_MAX).trimEnd()}…` : text;
 }
+
+export type PlainWordsPart = (typeof PLAIN_WORDS_PARTS)[number];
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A part's bold heading, with its colon inside or after the bold: `**How to try it:**`. */
+const PART_HEADING = new RegExp(
+  `\\*\\*\\s*(${PLAIN_WORDS_PARTS.map(escapeRegExp).join("|")})\\s*:?\\s*\\*\\*\\s*:?`,
+  "gi",
+);
+
+/**
+ * The text of each part of a `## In plain words` section (`plainWordsSection`), by its bold
+ * heading, whether the text follows on the same line or below it; trimmed. A part the section
+ * leaves out, or leaves empty, is absent.
+ */
+export function plainWordsParts(
+  section: string | null | undefined,
+): Partial<Record<PlainWordsPart, string>> {
+  const out: Partial<Record<PlainWordsPart, string>> = {};
+  if (!section) return out;
+  const marks = [...section.matchAll(PART_HEADING)];
+  marks.forEach((m, i) => {
+    const name = PLAIN_WORDS_PARTS.find((p) => p.toLowerCase() === m[1]?.toLowerCase());
+    const from = (m.index ?? 0) + m[0].length;
+    const to = marks[i + 1]?.index ?? section.length;
+    const text = section.slice(from, to).trim();
+    if (name && text && !out[name]) out[name] = text;
+  });
+  return out;
+}

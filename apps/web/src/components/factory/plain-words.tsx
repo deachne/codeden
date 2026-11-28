@@ -29,9 +29,25 @@ export function PlainWordsCard({ text, className }: { text: string; className?: 
 }
 
 /**
- * The section of a factory item's PR, from the synced pull requests (no call to GitHub). One
- * query of the project's PRs serves every item, the page and the Factory view's sheet alike.
+ * The `## In plain words` section of a project's PR, from the synced pull requests (no call to
+ * GitHub). One query of the project's PRs serves every caller, so a list of cards costs one fetch.
  */
+export function usePrPlainWords(
+  projectId: string,
+  prNumber: number | null | undefined,
+): string | null | undefined {
+  const client = useClient();
+  const { data } = useQuery({
+    queryKey: ["github", "prs", projectId, "all"],
+    queryFn: () => client.github.prs(projectId, "all"),
+    enabled: Boolean(projectId && prNumber),
+    staleTime: 30_000,
+  });
+  if (!data) return undefined;
+  return data.prs.find((p) => p.number === prNumber)?.plainWords ?? null;
+}
+
+/** The section of a factory item's PR, the page and the Factory view's sheet alike. */
 export function PrPlainWords({
   projectId,
   prNumber,
@@ -41,14 +57,7 @@ export function PrPlainWords({
   prNumber: number | null | undefined;
   className?: string;
 }) {
-  const client = useClient();
-  const { data } = useQuery({
-    queryKey: ["github", "prs", projectId, "all"],
-    queryFn: () => client.github.prs(projectId, "all"),
-    enabled: Boolean(prNumber),
-    staleTime: 30_000,
-  });
-  const text = data?.prs.find((p) => p.number === prNumber)?.plainWords;
+  const text = usePrPlainWords(projectId, prNumber);
   return text ? <PlainWordsCard text={text} className={className} /> : null;
 }
 

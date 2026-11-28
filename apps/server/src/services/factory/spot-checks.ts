@@ -233,7 +233,7 @@ export function settleSpotCheckInbox(ctx: FactoryContext, project: Project): voi
     projectId: project.id,
     title: `${n} merge${n === 1 ? "" : "s"} to spot-check (${project.name})`,
     body: [
-      `The factory set ${n === 1 ? "this merge" : "these merges"} aside for a quick look. Nothing waits on ${n === 1 ? "it" : "them"}: open the Spot-checks list in the factory panel, read the change in the PR view, and record Looks good or Found a problem.`,
+      `The factory set ${n === 1 ? "this merge" : "these merges"} aside for a quick look. Nothing waits on ${n === 1 ? "it" : "them"}: open the Spot-checks list in the factory panel, try each change in the app the way its card says, and press Looks good or Found a problem.`,
       "",
       ...listed,
     ].join("\n"),

@@ -404,7 +404,7 @@ export const inboxItems: InboxItem[] = [
     notify: "needs_you",
     title: "2 merges to spot-check (Storefront)",
     body: [
-      "The factory set these merges aside for a quick look. Nothing waits on them: open the Spot-checks list in the factory panel, read the change in the PR view, and record Looks good or Found a problem.",
+      "The factory set these merges aside for a quick look. Nothing waits on them: open the Spot-checks list in the factory panel, try each change in the app the way its card says, and press Looks good or Found a problem.",
       "",
       "- Sticky add-to-cart bar on mobile (#55)",
       "- Fix footer link contrast (#54)",
