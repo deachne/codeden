@@ -32,4 +32,12 @@ describe("GithubPr diff size", () => {
     expect(GithubPr.parse(base).additions).toBeUndefined();
     expect(GithubPr.parse({ ...base, additions: null }).additions).toBeNull();
   });
+
+  it("rejects counts that are negative, fractional or too large to be exact", () => {
+    for (const field of ["additions", "deletions", "changedFiles"]) {
+      for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 2]) {
+        expect(GithubPr.safeParse({ ...base, [field]: bad }).success).toBe(false);
+      }
+    }
+  });
 });
