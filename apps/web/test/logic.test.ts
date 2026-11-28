@@ -115,6 +115,8 @@ describe("inbox grouping", () => {
       "spot_check",
       "run_failed",
       "triage",
+      // A suggested automatic check, with the lessons that keep coming back (#218).
+      "lesson_check",
       "automation_result",
       // An automation switched off because its file changed what it does (#389).
       "message",
@@ -122,7 +124,7 @@ describe("inbox grouping", () => {
     expect(groupInbox(inboxItems, "problems").map((g) => g.id)).toEqual(["run_failed"]);
   });
   it("counts tabs including conflicts", () => {
-    expect(inboxCounts(inboxItems, 1)).toEqual({ all: 12, asks: 6, reviews: 4, problems: 2 });
+    expect(inboxCounts(inboxItems, 1)).toEqual({ all: 13, asks: 7, reviews: 4, problems: 2 });
   });
   it("lists the parked-ideas card under All only and doesn't count it", () => {
     const base = inboxItems[0] as (typeof inboxItems)[number];

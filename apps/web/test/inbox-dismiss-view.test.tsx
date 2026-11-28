@@ -11,8 +11,8 @@ import { renderWithClient } from "./utils";
  * #407: "Dismiss N" in the inbox header dismisses the notices in the current view in one
  * request, after a confirmation that names what stays, with Undo in the toast. In the mock
  * world the open items are 6 notices (a PR ready, a spot-check, 2 failed runs, an audit result,
- * a message) and 5 that wait on the user (an approval, a question, a spec, setup commands, a
- * triage decision), plus one start conflict.
+ * a message) and 6 that wait on the user (an approval, a question, a spec, setup commands, a
+ * triage decision, a suggested check), plus one start conflict.
  */
 
 const toast = vi.hoisted(() =>
@@ -61,7 +61,7 @@ describe("dismiss the inbox view (#407)", () => {
       const dialog = await screen.findByRole("alertdialog");
       expect(within(dialog).getByText("Dismiss 6 notices?")).toBeTruthy();
       expect(dialog.textContent).toContain(
-        "6 notices will be dismissed; 6 items that wait on you stay.",
+        "6 notices will be dismissed; 7 items that wait on you stay.",
       );
       const staying = within(dialog).getByTestId("dismiss-staying");
       for (const title of [
@@ -73,7 +73,7 @@ describe("dismiss the inbox view (#407)", () => {
       ]) {
         expect(within(staying).getByText(title)).toBeTruthy();
       }
-      expect(within(staying).getByText("and 1 more")).toBeTruthy();
+      expect(within(staying).getByText("and 2 more")).toBeTruthy();
       expect(dismiss).not.toHaveBeenCalled();
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Dismiss 6" }));
