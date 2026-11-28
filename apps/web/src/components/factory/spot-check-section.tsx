@@ -4,7 +4,7 @@ import { SectionLabel } from "@/components/common/bits";
 import { ago } from "@/lib/format";
 import { platform } from "@/lib/platform";
 import { FileSpotCheckIssueButton, OpenPrButton, SpotCheckDecision } from "./spot-check-actions";
-import { SPOT_CHECK_REASON } from "./spot-checks";
+import { SPOT_CHECK_REASON, spotCheckWhy } from "./spot-checks";
 
 /**
  * The item page's spot-check (§10.1): why its merge was set aside for a person's look, and what
@@ -27,8 +27,9 @@ export function SpotCheckSection({ item, projectId }: { item: FactoryItem; proje
                 <span className="font-medium">Set aside for a quick look</span>
                 <span className="text-muted-foreground">
                   {" "}
-                  ({reason.label.toLowerCase()}, merged {ago(check.sampledAt)}). Read the change,
-                  then record what you found. Nothing waits on it.
+                  (merged {ago(check.sampledAt)}). {spotCheckWhy(check.reason)}. Try it in the app
+                  the way "In plain words" says. If it works as described, press Looks good; if not,
+                  press Found a problem and say what went wrong. Nothing waits on it.
                 </span>
               </span>
             </p>

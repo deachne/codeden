@@ -7,8 +7,9 @@ import {
 } from "@codeden/contracts";
 
 /**
- * Spot-checks as the factory panel and the item page word them (§10.1): why a merge was set aside,
- * what a person found, the share in force and the share of checks that found a problem.
+ * Spot-checks as the factory panel and the item page word them (§10.1), in everyday words for an
+ * owner who tries the change rather than reads code: why a change was set aside, what a person
+ * found, the share in force and the share of checks that found a problem.
  */
 
 /**
@@ -17,21 +18,41 @@ import {
  */
 export const SPOT_CHECKS_ANCHOR = "spot-checks";
 
-/** Why a merge was set aside, in a few words. */
+/**
+ * Why a merge was set aside, in everyday words: a short badge (`label`) and the reason in a
+ * sentence (`title`), for an owner who judges the work by trying it, not by reading code.
+ */
 export const SPOT_CHECK_REASON: Record<SpotCheckReason, { label: string; title: string }> = {
   sampled: {
-    label: "Sampled",
-    title: "Picked by the share of automatic merges set aside for a person's look",
+    label: "Picked at random",
+    title: "Picked at random from the changes that went in by themselves",
   },
   untrusted_author: {
-    label: "Untrusted author",
-    title: "Its issue came from an untrusted author and was let in by hand: always checked",
+    label: "Outside idea",
+    title: "Always checked: the idea came from someone not on your trusted list, and you let it in",
   },
   large_change: {
-    label: "Large change",
-    title: "It was allowed past the size limit: always checked",
+    label: "Big change",
+    title: "Always checked: it was bigger than the factory's size limit and was let through",
   },
 };
+
+/** "about 1 in 10" for a share in percent; "every" at 100. */
+export function oneIn(percent: number): string {
+  if (percent >= 100) return "every";
+  return `about 1 in ${Math.max(1, Math.round(100 / Math.max(percent, 1)))}`;
+}
+
+/**
+ * Why this change is on the list, in one sentence: "Picked at random: the factory sets about 1 in
+ * 10 of the changes that went in by themselves aside for you to try." Without the share (the item
+ * page), it says "some" instead.
+ */
+export function spotCheckWhy(reason: SpotCheckReason, percent?: number): string {
+  if (reason !== "sampled") return SPOT_CHECK_REASON[reason].title;
+  const share = percent && percent > 0 ? oneIn(percent) : "some";
+  return `Picked at random: the factory sets ${share} of the changes that went in by themselves aside for you to try`;
+}
 
 /** What a person found. */
 export const SPOT_CHECK_STATE: Record<SpotCheckState, string> = {
@@ -40,19 +61,27 @@ export const SPOT_CHECK_STATE: Record<SpotCheckState, string> = {
   problem: "Found a problem",
 };
 
-/** "10% of automatic merges, plus untrusted-author work and large changes", or that it is off. */
+/** "About 1 in 10 changes that went in by themselves, plus outside ideas and big changes", or off. */
 export function spotCheckShareText(percent: number): string {
-  if (percent === 0) return "Off: no merge is set aside";
-  return `${percent}% of automatic merges, plus untrusted-author work and large changes`;
+  if (percent === 0) return "Off: no change is set aside";
+  const share = oneIn(percent);
+  return `${share.charAt(0).toUpperCase()}${share.slice(1)} change${percent >= 100 ? "" : "s"} that went in by themselves, plus outside ideas and big changes`;
 }
 
-/** "A person found a problem in 1 of 7 checked merges (14%) over 30 days". */
+/** "7 changes checked in the last 30 days; a problem found in 1 (14%)". */
 export function spotCheckProblemText(s: Pick<FactorySpotChecks, "checked30d" | "problems30d">) {
   const share = spotCheckProblemPercent(s.checked30d, s.problems30d);
-  if (share === null) return `None checked in the last ${SPOT_CHECK_WINDOW_DAYS} days`;
-  const merges = `${s.checked30d} checked merge${s.checked30d === 1 ? "" : "s"}`;
-  return `A person found a problem in ${s.problems30d} of ${merges} (${share}%) over ${SPOT_CHECK_WINDOW_DAYS} days`;
+  if (share === null) return `Nothing checked in the last ${SPOT_CHECK_WINDOW_DAYS} days`;
+  const changes = `${s.checked30d} change${s.checked30d === 1 ? "" : "s"}`;
+  return `${changes} checked in the last ${SPOT_CHECK_WINDOW_DAYS} days; a problem found in ${s.problems30d} (${share}%)`;
 }
+
+/** The reviewer's verdict in everyday words: "The AI reviewer approved it". */
+export const REVIEWER_VERDICT: Record<"approve" | "request_changes" | "reject", string> = {
+  approve: "The AI reviewer approved it",
+  request_changes: "The AI reviewer asked for changes",
+  reject: "The AI reviewer turned it down",
+};
 
 /** Whether the panel shows the card: spot-checks are on, or there is something to show. */
 export function showSpotChecks(s: FactorySpotChecks): boolean {

@@ -3,6 +3,7 @@ import {
   GithubPr,
   PLAIN_WORDS_MAX,
   Project,
+  plainWordsParts,
   plainWordsSection,
   UpdateProjectRequest,
 } from "../src";
@@ -98,5 +99,31 @@ describe("GithubPr.plainWords", () => {
     expect(roundTrip(GithubPr, { ...pr, plainWords: SECTION }).plainWords).toBe(SECTION);
     expect(roundTrip(GithubPr, { ...pr, plainWords: null }).plainWords).toBeNull();
     expect(GithubPr.parse(pr).plainWords).toBeUndefined();
+  });
+});
+
+// The spot-check card shows "What changed for you" and "How to try it" on their own.
+describe("plainWordsParts", () => {
+  it("reads each part whether its text follows on the same line or below", () => {
+    expect(plainWordsParts(SECTION)).toEqual({
+      "What changed for you": "The inbox shows a short note first.",
+      "How to try it": "Open the inbox.",
+      "What wasn't checked": "Phones.",
+      "How to undo it": "Switch the setting off.",
+    });
+    const below =
+      "**What changed for you**\nA card in your Inbox.\n\n**How to try it**:\n1. Open it.\n2. Press Plan it.";
+    expect(plainWordsParts(below)).toEqual({
+      "What changed for you": "A card in your Inbox.",
+      "How to try it": "1. Open it.\n2. Press Plan it.",
+    });
+  });
+
+  it("leaves out parts that are missing or empty, and reads nothing from no section", () => {
+    expect(plainWordsParts("**How to try it:**\n\n**How to undo it:** Revert.")).toEqual({
+      "How to undo it": "Revert.",
+    });
+    expect(plainWordsParts("Just a sentence.")).toEqual({});
+    expect(plainWordsParts(null)).toEqual({});
   });
 });
