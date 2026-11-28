@@ -12,6 +12,7 @@ import {
   type ParkedIdea,
   type ParkIdeaRequest,
   parkedIdeaKey,
+  parkedIdeaLooseKey,
   parkedIdeaShown,
   parkedIdeasCard,
   parkedIdeasInboxId,
@@ -58,6 +59,19 @@ export function parkIdea(
   const known = ctx.store.parkedIdeaByKey(projectId, key);
   if (known) {
     return { id: known.id, duplicate: true, message: "Already parked; nothing changed." };
+  }
+  // The same idea in other words ("plain" for "plainer", a missing "the"): any of the project's
+  // stored ideas counts, including ones the owner set aside or is building.
+  const loose = parkedIdeaLooseKey(title);
+  const reworded = loose
+    ? ctx.store.parkedIdeas(projectId).find((i) => parkedIdeaLooseKey(i.title) === loose)
+    : undefined;
+  if (reworded) {
+    return {
+      id: reworded.id,
+      duplicate: true,
+      message: `Already known as "${reworded.title}"; nothing changed.`,
+    };
   }
   const at = ctx.now().toISOString();
   const idea = ctx.store.saveParkedIdea({

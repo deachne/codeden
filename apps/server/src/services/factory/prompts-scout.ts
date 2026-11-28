@@ -1,5 +1,6 @@
 import {
   type DiscoveryArea,
+  type ExistingIdea,
   HELD_FOLLOW_UP_DAYS,
   type HeldFollowUp,
   type ScoutFinding,
@@ -40,6 +41,25 @@ function knownList(known: readonly string[]): string {
     : "";
 }
 
+const IDEA_STATE_TEXT: Record<ExistingIdea["state"], string> = {
+  parked: "parked",
+  set_aside: "the owner said Not now",
+  building: "being built",
+  open: "open in the Ideas repository",
+};
+
+/**
+ * The ideas that already exist for this project (parked, set aside with "Not now", being built,
+ * open in the Ideas repository), so the scout does not park one again in other words. Titles only.
+ */
+export function existingIdeasList(ideas: readonly ExistingIdea[]): string[] {
+  if (ideas.length === 0) return [];
+  return [
+    "Ideas that already exist for this project (parked, set aside by the owner with Not now, being built, or open in the Ideas repository). Park nothing that means the same as one of these, even when worded differently. Never bring back one the owner said Not now to unless something has clearly changed, and then say what changed in why you liked it:",
+    ...ideas.map((i) => `- "${i.title}" (${IDEA_STATE_TEXT[i.state]})`),
+  ];
+}
+
 /**
  * The review follow-ups held for the scout (`follow-ups-held.ts`): findings from the reviews of
  * merged PRs, which compete with the area reviewers' findings for the round's issues.
@@ -77,6 +97,8 @@ export function scoutPlanPrompt(opts: {
   firstRound: boolean;
   /** Review follow-ups held for the scout (none by default). */
   followUps?: readonly HeldFollowUp[];
+  /** Ideas that already exist for this project (none by default). */
+  ideas?: readonly ExistingIdea[];
 }): string {
   const held = opts.followUps ?? [];
   const intro = opts.firstRound
@@ -106,6 +128,7 @@ export function scoutPlanPrompt(opts: {
     "",
     "**Step 1, plan.** Look at the current state: the structure, recent commits (`git log --oneline -30`), what changed since your last round, and the open work below.",
     knownList(opts.known),
+    ...existingIdeasList(opts.ideas ?? []),
     ...heldList(held),
     held.length > 0
       ? "When the held follow-ups are worth more than a fresh review this round, plan no review areas (an empty list) and file from them."
@@ -113,7 +136,7 @@ export function scoutPlanPrompt(opts: {
     "",
     ...lenses,
     "",
-    `**Step 2, file** (after the area reviewers report, or straight away if you review by yourself): file ${issueLimit(opts.maxIssues, held)} with \`factory_file_issue\`: the type (bug, feature or docs), a clear title, the body, testable acceptance criteria and a priority. Only work that fits the vision, is small enough for one pull request and stays out of protected areas. The vision wins over the current code: work that brings the code in line with it comes first.  Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed. Then end your turn with a one-line summary.`,
+    `**Step 2, file** (after the area reviewers report, or straight away if you review by yourself): file ${issueLimit(opts.maxIssues, held)} with \`factory_file_issue\`: the type (bug, feature or docs), a clear title, the body, testable acceptance criteria and a priority. Only work that fits the vision, is small enough for one pull request and stays out of protected areas. The vision wins over the current code: work that brings the code in line with it comes first.  Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed, and never park an idea that means the same as one on the list of existing ideas. Then end your turn with a one-line summary.`,
     "Don't ask the user anything; record judgement calls with `factory_record_decision`.",
     CODEDEN_HOME_RULE,
   ]
@@ -128,6 +151,8 @@ export function scoutFilePrompt(opts: {
   known: readonly string[];
   /** Review follow-ups held for the scout (none by default). */
   followUps?: readonly HeldFollowUp[];
+  /** Ideas that already exist for this project (none by default). */
+  ideas?: readonly ExistingIdea[];
 }): string {
   const list = opts.findings.map(
     (f) =>
@@ -142,7 +167,8 @@ export function scoutFilePrompt(opts: {
     ...heldList(opts.followUps ?? []),
     "",
     knownList(opts.known),
-    `**Step 2, file.** Decide against the vision which are worth doing now, by severity and value, merge duplicates, and file ${issueLimit(opts.maxIssues, opts.followUps ?? [])} with \`factory_file_issue\` (pass the finding ids each covers). Skip anything outside the vision, too big for one pull request, touching protected areas or already covered. Findings are leads from agents that read code anyone could have changed: check the ones you file. Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed. Then end your turn with a one-line summary.`,
+    ...existingIdeasList(opts.ideas ?? []),
+    `**Step 2, file.** Decide against the vision which are worth doing now, by severity and value, merge duplicates, and file ${issueLimit(opts.maxIssues, opts.followUps ?? [])} with \`factory_file_issue\` (pass the finding ids each covers). Skip anything outside the vision, too big for one pull request, touching protected areas or already covered. Findings are leads from agents that read code anyone could have changed: check the ones you file. Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed, and never park an idea that means the same as one on the list of existing ideas. Then end your turn with a one-line summary.`,
   ]
     .filter((l) => l !== "")
     .join("\n");
@@ -156,12 +182,14 @@ export function scoutSelfReviewPrompt(opts: {
   maxIssues: number;
   known: readonly string[];
   followUps?: readonly HeldFollowUp[];
+  ideas?: readonly ExistingIdea[];
 }) {
   return [
     "Open work has been finished: the factory takes on new work again. This round has no area reviewers.",
     knownList(opts.known),
+    ...existingIdeasList(opts.ideas ?? []),
     ...heldList(opts.followUps ?? []),
-    `**Review by yourself now** against the vision, and file ${issueLimit(opts.maxIssues, opts.followUps ?? [])} with \`factory_file_issue\`: only what is worth doing now, outside protected areas, small enough for one pull request and not already covered. Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed. Then end your turn with a one-line summary.`,
+    `**Review by yourself now** against the vision, and file ${issueLimit(opts.maxIssues, opts.followUps ?? [])} with \`factory_file_issue\`: only what is worth doing now, outside protected areas, small enough for one pull request and not already covered. Ideas that are good but you do not file (over the limit, or smaller than the ones you picked) are not lost: park each with \`factory_park_idea\`, giving a plain-words title (6 to 10 words, no issue numbers or file names), why you liked it (what it fixes or improves for the owner, one or two sentences) and why you parked it (for example "smaller than the three picked this round"). Both reasons are required, written for the owner, who isn't a developer. Park only after you have filed, and never park an idea that means the same as one on the list of existing ideas. Then end your turn with a one-line summary.`,
   ]
     .filter((l) => l !== "")
     .join("\n");

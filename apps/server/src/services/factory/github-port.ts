@@ -135,6 +135,11 @@ export interface FactoryGithub {
     req: { title: string; body: string; labels: string[] },
   ): Promise<{ number: number; url: string }>;
   labelIdeasIssue(repo: string, number: number, labels: string[]): Promise<void>;
+  /** Open issues (not pull requests) of the Ideas repository that carry `label`; titles and labels. */
+  listIdeasIssues(
+    repo: string,
+    label: string,
+  ): Promise<Array<{ number: number; title: string; labels: string[] }>>;
   commentIdeasIssue(repo: string, number: number, body: string): Promise<void>;
   /** Remove labels from an issue (one it doesn't have is no error); the projection follows. */
   unlabelIssue(projectId: string, number: number, labels: string[]): Promise<void>;
@@ -335,6 +340,29 @@ export class GithubFactoryPort implements FactoryGithub {
     await this.github.client.run(async (o) => {
       await o.rest.issues.addLabels({ owner, repo: name, issue_number: number, labels });
     });
+  }
+
+  async listIdeasIssues(repo: string, label: string) {
+    const { owner, name } = splitRepo(repo);
+    const rows = await this.github.client.run(
+      async (o) =>
+        (
+          await o.rest.issues.listForRepo({
+            owner,
+            repo: name,
+            labels: label,
+            state: "open",
+            per_page: 100,
+          })
+        ).data,
+    );
+    return rows
+      .filter((r) => !r.pull_request)
+      .map((r) => ({
+        number: r.number,
+        title: r.title,
+        labels: r.labels.map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean),
+      }));
   }
 
   async commentIdeasIssue(repo: string, number: number, body: string): Promise<void> {
