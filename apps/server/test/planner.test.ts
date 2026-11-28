@@ -286,6 +286,11 @@ describe("record_decisions and the notes the Planner reads first", () => {
     const other = (await projects.create({ source: { type: "local", path: otherFolder } })).project;
     expect(plannerBrief(project)).toContain("no project notes yet");
     expect(plannerBrief(project)).toContain("record_decisions");
+    // Always loaded, so the Planner has it from its first turn instead of searching for it.
+    expect(recordDecisions.alwaysLoad).toBe(true);
+    expect(plannerBrief(project)).toContain(
+      "the **plan** (`.codeden/PLAN.md`: what gets built first and how) and the **feature map**",
+    );
 
     const first = recordAs(project, session(project));
     await first.call({

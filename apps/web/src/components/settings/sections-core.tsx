@@ -185,7 +185,7 @@ const roles: {
   {
     role: "planner",
     label: "Planner",
-    help: "Plan with me: works out a project's vision and plan with you. A strong model pays off.",
+    help: "Plan with me: works out a project's vision, plan and feature map with you. A strong model pays off.",
     auto: "Auto: the same as agent sessions",
   },
 ];

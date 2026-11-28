@@ -1,7 +1,7 @@
 import type { Project, Snapshot } from "@codeden/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, FileText, Lightbulb, ListChecks } from "lucide-react";
+import { CheckCircle2, FileText, Lightbulb, ListChecks, Map as MapIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useClient } from "@/lib/api";
@@ -47,7 +47,7 @@ export function PlanApprovalCard({ project }: { project: Project }) {
           </p>
           <p className="text-muted-foreground">
             {waiting
-              ? "Read the vision, the plan and the owner checks below, then approve. "
+              ? "Read the vision, the plan, the feature map and the owner checks below, then approve. "
               : "Press Plan with me: the Planner looks at what's here, asks you one question at a time, and writes the vision, the plan and your owner checks. Then read them and approve. "}
             Until you approve, the PM, automations and the factory can't start work here. Sessions
             you start yourself still run.
@@ -72,6 +72,11 @@ export function PlanApprovalCard({ project }: { project: Project }) {
         <Button size="sm" variant="outline" asChild>
           <Link to="/projects/$projectId/plan" params={{ projectId: project.id }}>
             <ListChecks /> Read the plan
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/projects/$projectId/feature-map" params={{ projectId: project.id }}>
+            <MapIcon /> Read the feature map
           </Link>
         </Button>
         {waiting && <SecondOpinionsButton projectId={project.id} />}

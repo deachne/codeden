@@ -7,6 +7,7 @@ import {
   FolderGit2,
   GitBranch,
   ListChecks,
+  Map as MapIcon,
   MessageSquarePlus,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -115,6 +116,11 @@ export function ProjectPage({
             <Button size="sm" variant="ghost" asChild>
               <Link to="/projects/$projectId/plan" params={{ projectId }}>
                 <ListChecks /> Plan
+              </Link>
+            </Button>
+            <Button size="sm" variant="ghost" asChild>
+              <Link to="/projects/$projectId/feature-map" params={{ projectId }}>
+                <MapIcon /> Feature map
               </Link>
             </Button>
             <Button size="sm" variant="outline" asChild>

@@ -268,7 +268,7 @@ export interface CodeDenClient {
   approvePlan(projectId: string): Promise<Project>;
   /**
    * "Plan with me" (§8.5): start the project's Planner session, or get the one already open
-   * (`existing`). It asks the owner questions one at a time, then hands over the vision and plan.
+   * (`existing`). It asks the owner questions one at a time, then hands over the vision, plan and feature map.
    */
   startPlanner(projectId: string): Promise<StartPlannerResponse>;
   /**
