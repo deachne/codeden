@@ -19,6 +19,12 @@ export interface PickedPicture {
   previewUrl: string;
 }
 
+/**
+ * The answer a free-text question gets when the owner sends only a picture, so nobody has to type
+ * filler text and the answer stays a valid one.
+ */
+export const PICTURE_ONLY_ANSWER = "See the attached picture.";
+
 let counter = 0;
 
 /** The pictures as the answer carries them. */
@@ -119,6 +125,7 @@ export function PicturePicker({
         <Button
           size="sm"
           variant="outline"
+          className="h-10 px-4 sm:h-8 sm:px-3"
           disabled={disabled}
           onClick={() => fileInput.current?.click()}
         >
@@ -130,16 +137,16 @@ export function PicturePicker({
             <img
               src={p.previewUrl}
               alt={p.name}
-              className="size-12 rounded-lg border border-border object-cover"
+              className="size-14 rounded-lg border border-border object-cover sm:size-12"
             />
             <button
               type="button"
               aria-label={`Remove ${p.name}`}
               disabled={disabled}
               onClick={() => onRemove(p.id)}
-              className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+              className="absolute -top-2 -right-2 flex size-7 items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-sm hover:text-foreground sm:-top-1.5 sm:-right-1.5 sm:size-5"
             >
-              <X className="size-3" />
+              <X className="size-3.5 sm:size-3" />
             </button>
           </div>
         ))}

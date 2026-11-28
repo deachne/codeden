@@ -60,3 +60,22 @@ export function picturesOnlyText(count: number): string {
     ? "Here is the picture I attached to my answer."
     : "Here are the pictures I attached to my answer.";
 }
+
+/**
+ * The answer as a provider-native question card (one CodeDen's own `ask_user` tool didn't ask)
+ * gets it: with pictures, the last question's answer ends with the note that they follow, so the
+ * agent knows to expect them. Without pictures, or for anything but an answer, it is unchanged.
+ */
+export function withPicturesNote(response: RuntimeResponse, count: number): RuntimeResponse {
+  if (count <= 0 || response.kind !== "answer") return response;
+  const ids = Object.keys(response.answers);
+  const last = ids[ids.length - 1];
+  if (last === undefined) return response;
+  return {
+    ...response,
+    answers: {
+      ...response.answers,
+      [last]: [...(response.answers[last] ?? []), picturesNote(count)],
+    },
+  };
+}

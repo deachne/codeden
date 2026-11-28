@@ -7,7 +7,11 @@ import {
   ThreadItemsPage,
 } from "@codeden/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { assertPicturesAllowed } from "../src/services/sessions/answer-pictures";
+import {
+  assertPicturesAllowed,
+  picturesNote,
+  withPicturesNote,
+} from "../src/services/sessions/answer-pictures";
 import { type Harness, startHarness, waitUntil } from "./support/harness";
 
 const PNG_B64 =
@@ -46,6 +50,23 @@ describe("assertPicturesAllowed", () => {
     expect(() => assertPicturesAllowed([picture()], answer, "pm", provider(true))).toThrow(
       /only go with your answer/,
     );
+  });
+});
+
+describe("withPicturesNote", () => {
+  it("tells a provider-native card's agent that pictures follow, and leaves the rest alone", () => {
+    const two: RuntimeResponse = { kind: "answer", answers: { a: ["X"], b: ["Y"] } };
+    expect(withPicturesNote(two, 1)).toEqual({
+      kind: "answer",
+      answers: { a: ["X"], b: ["Y", picturesNote(1)] },
+    });
+    // The original answer is not changed (the inbox keeps what the user gave).
+    expect(two).toEqual({ kind: "answer", answers: { a: ["X"], b: ["Y"] } });
+    expect(withPicturesNote(two, 0)).toBe(two);
+    const cancel: RuntimeResponse = { kind: "cancel" };
+    expect(withPicturesNote(cancel, 2)).toBe(cancel);
+    const none: RuntimeResponse = { kind: "answer", answers: {} };
+    expect(withPicturesNote(none, 2)).toBe(none);
   });
 });
 

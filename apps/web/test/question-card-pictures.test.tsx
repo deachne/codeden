@@ -2,6 +2,7 @@ import { ANSWER_PICTURE_REFUSALS, type ItemOf, MAX_ANSWER_PICTURE_BYTES } from "
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuestionCard } from "@/components/thread/cards/question-card";
+import { PICTURE_ONLY_ANSWER } from "@/components/thread/cards/question-pictures";
 import { createMockClient } from "@/lib/api/mock";
 import { renderWithClient } from "./utils";
 
@@ -93,5 +94,63 @@ describe("QuestionCard pictures", () => {
   it("offers no picture button on an MCP server's form", () => {
     renderWithClient(<QuestionCard item={{ ...card, mcpServer: "deploy" }} sessionId="s1" />);
     expect(screen.queryByText("Attach a picture")).toBeNull();
+  });
+});
+
+describe("QuestionCard with a picture and no typed answer", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const send = () => screen.getByRole("button", { name: "Send answer" });
+
+  it("sends a picture alone on a free-text question, with the placeholder answer", async () => {
+    const client = createMockClient();
+    const respond = vi.spyOn(client, "respond").mockResolvedValue();
+    renderWithClient(<QuestionCard item={card} sessionId="s1" />, client);
+    expect((send() as HTMLButtonElement).disabled).toBe(true);
+    choose(file("field.png", "image/png"));
+    await screen.findByAltText("field.png");
+    expect((send() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Remove field.png" }));
+    expect((send() as HTMLButtonElement).disabled).toBe(true);
+    choose(file("field.png", "image/png"));
+    await screen.findByAltText("field.png");
+    fireEvent.click(send());
+    await waitFor(() => expect(respond).toHaveBeenCalledTimes(1));
+    expect(respond.mock.calls[0]?.[2]).toEqual({
+      kind: "answer",
+      answers: { q1: [PICTURE_ONLY_ANSWER] },
+    });
+    expect(respond.mock.calls[0]?.[3]).toHaveLength(1);
+  });
+
+  it("still needs a real answer when the question takes options only, or a number", async () => {
+    const q = card.questions[0];
+    if (!q) throw new Error("no question");
+    const optionsOnly = { ...card, questions: [{ ...q, allowFreeText: false }] };
+    const { unmount } = renderWithClient(<QuestionCard item={optionsOnly} sessionId="s1" />);
+    choose(file("field.png", "image/png"));
+    await screen.findByAltText("field.png");
+    expect((send() as HTMLButtonElement).disabled).toBe(true);
+    unmount();
+    const number = { ...card, questions: [{ ...q, format: "integer" as const, options: [] }] };
+    renderWithClient(<QuestionCard item={number} sessionId="s1" />);
+    choose(file("field.png", "image/png"));
+    await screen.findByAltText("field.png");
+    expect((send() as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("QuestionCard footer hint", () => {
+  const q = card.questions[0];
+  if (!q) throw new Error("no question");
+  it("says a picture alone is enough only when it is", () => {
+    const { unmount } = renderWithClient(<QuestionCard item={card} sessionId="s1" />);
+    expect(screen.queryByText(/A picture alone is enough/)).not.toBeNull();
+    unmount();
+    const mixed = {
+      ...card,
+      questions: [q, { ...q, id: "q2", allowFreeText: false }],
+    };
+    renderWithClient(<QuestionCard item={mixed} sessionId="s1" />);
+    expect(screen.queryByText(/A picture alone is enough/)).toBeNull();
   });
 });
