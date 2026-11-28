@@ -60,10 +60,10 @@ export function ArchiveProjectDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            It leaves the project list, and its automations and factory stop. Its sessions'
-            worktrees are removed, except any with uncommitted changes. Nothing in{" "}
-            <span className="font-mono break-all">{project.path}</span> changes. To bring the
-            project back, add the same folder again.
+            It leaves the project list, and its automations and factory stop. The working copies
+            CodeDen made for its sessions are cleaned up, except any that hold work you haven't
+            saved. Nothing in <span className="font-mono break-all">{project.path}</span> changes.
+            To bring the project back, add the same folder again.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {working > 0 && (
