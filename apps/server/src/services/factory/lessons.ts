@@ -113,12 +113,14 @@ export interface KeptLessons {
  * Keep the lessons of a verdict on `item` (already cleaned, see `cleanLessons`), when their
  * source is trusted: nothing is kept from work let in from an untrusted author, nor from work a
  * stranger commented on, nor when GitHub can't be read to tell. A dropped verdict's reason goes
- * on the item (`lessonsNote`). Never throws.
+ * on the item (`lessonsNote`). `askedForChanges`: the verdict was `request_changes`, so its fix
+ * round counts in what a suggested check would have saved. Never throws.
  */
 export async function keepLessons(
   ctx: FactoryContext,
   item: FactoryItem,
   lessons: readonly string[],
+  askedForChanges = false,
 ): Promise<KeptLessons> {
   if (lessons.length === 0 || item.trust !== "trusted") return { kept: 0, dropped: null };
   if (!learnsFromReviews(ctx, item.projectId)) return { kept: 0, dropped: null };
@@ -139,7 +141,7 @@ export async function keepLessons(
     return { kept: 0, dropped };
   }
   const recorded = recordLessons(ctx, item, lessons);
-  await suggestLessonChecks(ctx, item, recorded);
+  await suggestLessonChecks(ctx, item, recorded, askedForChanges);
   return { kept: recorded.length, dropped: null };
 }
 

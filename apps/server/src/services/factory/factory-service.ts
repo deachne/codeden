@@ -1065,7 +1065,13 @@ export class FactoryService {
         );
     }
     if (session.projectId) this.soon(session.projectId);
-    return keepLessons(this.ctx, item, verdict.lessons).then((kept) =>
+    // A recorded request for changes on work under review sends it back to its author: a fix round.
+    const askedForChanges =
+      res.recorded &&
+      item.stage === "verifying" &&
+      verdict.verdict === "request_changes" &&
+      verdict.blockers !== "environment";
+    return keepLessons(this.ctx, item, verdict.lessons, askedForChanges).then((kept) =>
       decisions.withKeptLessons(res, kept),
     );
   }
