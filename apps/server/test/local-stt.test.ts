@@ -219,7 +219,12 @@ describe("local Whisper service", () => {
     fake.files.set("/base.en.bin", { body: models["base.en"] as Buffer, slowMs: 30 });
     const { svc } = service();
     svc.download("base.en");
-    await new Promise((r) => setTimeout(r, 150));
+    // Wait until the download is under way (some bytes in, the rest still coming), then cancel it.
+    const deadline = Date.now() + 10_000;
+    while ((svc.status().models[0]?.receivedBytes ?? 0) === 0) {
+      if (Date.now() > deadline) throw new Error("the download never started");
+      await new Promise((r) => setTimeout(r, 5));
+    }
     const cancelled = await svc.remove("base.en");
     expect(cancelled.models[0]).toMatchObject({ state: "missing", receivedBytes: 0, error: null });
     expect(existsSync(join(dir, "models", "whisper", "ggml-base.en.bin.partial"))).toBe(false);

@@ -43,6 +43,7 @@ describe("keep going until checks pass (#371)", () => {
     expect(c.checkRuns()).toEqual(["pnpm typecheck", "pnpm test"]);
     const run = c.calls.find((r) => r.name === "check.run" && r.command === "pnpm test");
     expect(run).toMatchObject({ cwd: c.env.repo.get(id).cwd, timeoutMs: 120_000 });
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(30);
     expect(c.sends()).toEqual([]);
     expect(c.env.repo.get(id).status).toBe("idle");
@@ -64,6 +65,7 @@ describe("keep going until checks pass (#371)", () => {
     // The agent's fix turn runs, then the checks again: they pass, and the loop ends.
     await until(c.ended(id, "u2"));
     expect(c.card(id, "u2")?.data).toMatchObject({ round: 1, outcome: "passed" });
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(30);
     expect(c.sends()).toHaveLength(1);
     expect(c.env.repo.get(id).status).toBe("idle");
@@ -78,6 +80,7 @@ describe("keep going until checks pass (#371)", () => {
     const last = c.card(id, "u3");
     expect(last?.data).toMatchObject({ round: 2, maxRounds: 2, outcome: "cap_reached" });
     expect(last?.item.message).toContain("still fail after 2 rounds; CodeDen stopped");
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(30);
     expect(c.sends()).toHaveLength(2);
     expect(c.env.repo.get(id).status).toBe("idle");
@@ -97,6 +100,7 @@ describe("keep going until checks pass (#371)", () => {
     expect(c.calls.map((r) => r.name)).toContain("check.cancel");
     // Nothing to interrupt on the provider: no turn runs between turns.
     expect(c.calls.map((r) => r.name)).not.toContain("session.interrupt");
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(30);
     expect(c.checkRuns()).toEqual(["pnpm typecheck"]);
     expect(c.sends()).toEqual([]);
@@ -122,6 +126,7 @@ describe("keep going until checks pass (#371)", () => {
     const readOnly = c.newSession();
     c.env.repo.update(readOnly, (s) => ({ ...s, autonomy: "read_only" }));
     c.turn(readOnly, user("x"));
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(50);
     expect(c.checkRuns()).toEqual([]);
   });

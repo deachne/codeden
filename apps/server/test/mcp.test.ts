@@ -351,7 +351,8 @@ describe("CodeDen MCP endpoint", () => {
     await waitUntil(async () =>
       (await h.detail(failing)).session.status === "failed" ? true : undefined,
     );
-    // Give the lifecycle (which revokes tokens of ended sessions) a chance to run.
+    // A pause on purpose: the claim is that the token is NOT revoked, so no event can be
+    // waited for; this only gives the lifecycle (which revokes ended sessions' tokens) time to run.
     await new Promise((r) => setTimeout(r, 200));
     expect((await initialize(live)).status).toBe(200);
 

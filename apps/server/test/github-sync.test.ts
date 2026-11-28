@@ -143,9 +143,12 @@ describe("github sync", () => {
     expect(mergeCall?.body).toMatchObject({ merge_method: "squash" });
     expect(types()).toContain("pr.merged");
 
-    for (let i = 0; i < 50 && env.repo.get(session.id).status !== "completed"; i++)
-      await waitTick();
-    await waitTick();
+    await waitFor(
+      () =>
+        env.repo.get(session.id).status === "completed" &&
+        env.runnerCalls.some((c) => c.name === "session.stop") &&
+        !!env.gh.issues.get(1)?.comments.at(-1)?.body.includes("Resolved by #2"),
+    );
     const after = env.repo.get(session.id);
     expect(after.status).toBe("completed");
     expect(after.pr).toMatchObject({ number: 2, state: "merged" });
@@ -159,9 +162,9 @@ describe("github sync", () => {
     env.service.start({ sync: false });
     await env.service.syncNow(P);
     expect(types()).toEqual(expect.arrayContaining(["github.synced", "pr.updated"]));
-    for (let i = 0; i < 50 && !env.repo.get(session.id).pr; i++) await waitTick();
+    await waitFor(() => !!env.repo.get(session.id).pr);
     expect(env.repo.get(session.id).pr).toMatchObject({ number: 1, state: "open" });
-    await waitTick();
+    await waitFor(() => !!env.inbox.find(`inbox:pr_review:${P}:1`));
     expect(env.inbox.find(`inbox:pr_review:${P}:1`)).toMatchObject({
       kind: "pr_review",
       sessionId: session.id,
@@ -179,7 +182,7 @@ describe("github sync", () => {
     await env.service.syncNow(P); // poll 1: not one of the every-4th full refreshes
     expect(env.service.listPrs(P)[0]?.sessionId).toBe(session.id);
     expect(types(mark)).toContain("pr.updated");
-    for (let i = 0; i < 50 && !env.repo.get(session.id).pr; i++) await waitTick();
+    await waitFor(() => !!env.repo.get(session.id).pr);
     expect(env.repo.get(session.id).pr).toMatchObject({ number: 1 });
   });
 

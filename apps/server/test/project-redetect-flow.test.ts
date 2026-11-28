@@ -112,6 +112,7 @@ describe("ProjectRedetector", () => {
     const refresh = vi.spyOn(projects, "refresh");
     git(folder, "remote", "remove", "origin");
     endTurn(session.id);
+    // A pause on purpose: no refresh may happen, so there is no event to wait for.
     await new Promise((r) => setTimeout(r, 100));
     expect(refresh).not.toHaveBeenCalled();
     expect(projects.get(id).remoteWarning).toBeUndefined();

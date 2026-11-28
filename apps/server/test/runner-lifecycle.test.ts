@@ -72,6 +72,8 @@ describe("runner lifecycle (real processes)", () => {
     expect(lock && lock.pid !== child.pid && lock.pid !== process.pid).toBe(true);
     child.kill("SIGKILL"); // a crash: TerminateProcess on Windows, no cleanup at all
     await exited;
+    // A pause on purpose: the claim is that the runner does NOT stop once its server is gone,
+    // so there is no event to wait for. The journal check below is the positive part.
     await new Promise((r) => setTimeout(r, 500));
 
     // The detached runner kept going without a server and journaled what happened.

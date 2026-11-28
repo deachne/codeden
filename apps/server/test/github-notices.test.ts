@@ -12,6 +12,15 @@ let env: GithubEnv;
 const P = "p-gh";
 const waitTick = () => new Promise((r) => setTimeout(r, 20));
 
+/** Wait for `probe` to hold, up to a generous deadline. */
+async function waitFor(probe: () => boolean, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!probe()) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await waitTick();
+  }
+}
+
 beforeEach(() => {
   env = createGithubEnv();
 });
@@ -177,6 +186,7 @@ describe("pr_review inbox items", () => {
     await env.service.syncNow(P);
     env.gh.addPr("codeden/ready", {}, { draft: true });
     await env.service.syncNow(P);
+    // A pause on purpose: a draft PR must NOT raise an item, so there is no event to wait for.
     await waitTick();
     const inbox = new InboxService(env.db.db, env.store, () => async () => {});
     const id = prReviewInboxId(P, 1);
@@ -188,7 +198,7 @@ describe("pr_review inbox items", () => {
       i.pr.checks = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
     });
     await env.service.syncNow(P);
-    await waitTick();
+    await waitFor(() => inbox.find(id)?.status === "open");
     expect(inbox.find(id)).toMatchObject({
       kind: "pr_review",
       status: "open",
@@ -198,7 +208,7 @@ describe("pr_review inbox items", () => {
     });
 
     await env.service.mergePr(`${P}:1`, { method: "squash" });
-    await waitTick();
+    await waitFor(() => inbox.find(id)?.status === "resolved");
     expect(inbox.find(id)).toMatchObject({ status: "resolved" });
   });
 
@@ -207,6 +217,7 @@ describe("pr_review inbox items", () => {
     env.service.start({ sync: false });
     env.gh.addPr("codeden/factory", {}, { draft: false });
     await env.service.syncNow(P);
+    // A pause on purpose: a factory PR must NOT raise an item, so there is no event to wait for.
     await waitTick();
     const inbox = new InboxService(env.db.db, env.store, () => async () => {});
     expect(inbox.find(prReviewInboxId(P, 1))).toBeUndefined();
@@ -215,6 +226,7 @@ describe("pr_review inbox items", () => {
       if (i.pr) i.pr.checks = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
     });
     await env.service.syncNow(P);
+    // A pause on purpose: still no item (the factory reviews it), so nothing to wait for.
     await waitTick();
     expect(inbox.find(prReviewInboxId(P, 1))).toBeUndefined();
   });

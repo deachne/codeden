@@ -251,6 +251,8 @@ describe.skipIf(!hasBrowser)("native engine (installed Edge/Chrome)", { timeout:
     await target.evaluate(
       "setTimeout(() => { const end = Date.now() + 3000; while (Date.now() < end); }, 0)",
     );
+    // A pause on purpose: once the page is frozen in its busy loop it can't be polled, so give
+    // the zero-delay timer a moment to start it before probing.
     await new Promise((r) => setTimeout(r, 100));
     await expect(click(200, 150, back.tabId)).rejects.toMatchObject({
       code: "viewport_unavailable",
@@ -268,6 +270,8 @@ describe.skipIf(!hasBrowser)("native engine (installed Edge/Chrome)", { timeout:
     await page.evaluate(
       "setTimeout(() => { const end = Date.now() + 4000; while (Date.now() < end); }, 0)",
     );
+    // A pause on purpose: a frozen page can't be polled, so give the zero-delay timer a moment
+    // to start the busy loop before probing.
     await new Promise((r) => setTimeout(r, 100));
     const started = Date.now();
     const viewport = await handlers.handlers["browser.viewport"]({

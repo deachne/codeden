@@ -67,7 +67,14 @@ class FakeDesktop implements DesktopUpdater {
   }
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 10));
+/** Wait for `check` to hold, up to a generous deadline (no fixed pause, so a busy machine can't beat it). */
+async function until(check: () => boolean, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 function service(desktop: FakeDesktop, mode: UpdateMode = "notify") {
   return new DesktopUpdateService({
@@ -88,7 +95,9 @@ describe("desktop-managed updates", () => {
     const seen: UpdateStatus[] = [];
     updates.onChange((s) => seen.push(s));
     updates.start();
-    await flush();
+    await until(
+      () => desktop.commands.includes("check") && updates.snapshot().updateAvailable === true,
+    );
     updates.stop();
     expect(desktop.commands).toEqual(["check"]);
     const status = updates.snapshot();
@@ -118,7 +127,7 @@ describe("desktop-managed updates", () => {
     const desktop = new FakeDesktop();
     const updates = service(desktop, "auto");
     updates.start();
-    await flush();
+    await until(() => updates.snapshot().state === "installed");
     updates.stop();
     expect(desktop.commands).toEqual(["check", "download"]);
     expect(updates.snapshot()).toMatchObject({ state: "installed", target: "0.2.0" });
@@ -131,7 +140,7 @@ describe("desktop-managed updates", () => {
     const states: string[] = [];
     updates.onChange((s) => states.push(`${s.state}:${s.progress ?? ""}`));
     updates.install();
-    await flush();
+    await until(() => updates.snapshot().state === "restarting");
     expect(desktop.commands).toEqual(["check", "download", "install"]);
     expect(states).toContain("installing:Downloading 37%");
     expect(updates.snapshot()).toMatchObject({ state: "restarting", target: "0.2.0" });
@@ -143,11 +152,11 @@ describe("desktop-managed updates", () => {
     const updates = service(desktop);
     await updates.status({ refresh: true });
     updates.install({ restart: false });
-    await flush();
+    await until(() => updates.snapshot().state === "installed");
     expect(desktop.commands).toEqual(["check", "download"]);
     expect(updates.snapshot().state).toBe("installed");
     updates.restartNow();
-    await flush();
+    await until(() => desktop.commands.at(-1) === "install");
     expect(desktop.commands.at(-1)).toBe("install");
     updates.stop();
   });
@@ -158,7 +167,7 @@ describe("desktop-managed updates", () => {
     const updates = service(desktop);
     await updates.status({ refresh: true });
     updates.install();
-    await flush();
+    await until(() => updates.snapshot().state === "failed");
     expect(updates.snapshot()).toMatchObject({
       state: "failed",
       installError: "net::ERR_CONNECTION_RESET",
@@ -166,7 +175,7 @@ describe("desktop-managed updates", () => {
     });
     desktop.failDownload = false;
     updates.install();
-    await flush();
+    await until(() => updates.snapshot().state === "restarting");
     expect(updates.snapshot().state).toBe("restarting");
     updates.stop();
   });
@@ -243,7 +252,7 @@ describe("desktop host seam", () => {
     expect(updates.json).toMatchObject({ source: "desktop", latest: "0.2.0", canRestart: true });
     const install = await call("/updates/install", { method: "POST", body: "{}" });
     expect(install.status).toBe(200);
-    await flush();
+    await until(() => desktop.commands.length >= 2);
     expect(desktop.commands).toEqual(["download", "install"]);
     const rollback = await call("/updates/rollback", { method: "POST" });
     expect(rollback.status).toBe(409);
