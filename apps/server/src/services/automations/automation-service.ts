@@ -193,7 +193,7 @@ export class AutomationService implements AutomationPort {
     this.expireStaleTriage();
     for (const run of this.runs.activeWithSession()) {
       // Triage runs follow report_triage, not the PM session they were sent to.
-      if (this.definitions.find(run.automationId)?.action.type === "triage") continue;
+      if (this.isTriageRun(run)) continue;
       // A recipe's runner follows its own sessions once it resumes the run, below.
       if (run.recipe) continue;
       if (run.sessionId) this.sessionRuns.set(run.sessionId, run.id);
@@ -278,14 +278,19 @@ export class AutomationService implements AutomationPort {
 
   /** Fail triage runs whose PM never answered (also a way to read the list without stale rows). */
   expireStaleTriage(): void {
-    this.executor.expireAllStaleTriage(this.now(), (run) => {
-      const automation = this.definitions.find(run.automationId);
-      // Once the automation is gone (deleted, file removed) its definition can't say what the run
-      // was, so the run itself does: only one waiting for the PM's triage report is triage work.
-      if (!automation) return run.progress?.text === TRIAGE_WAITING_TEXT;
-      return automation.action.type === "triage";
-    });
+    this.executor.expireAllStaleTriage(this.now(), (run) => this.isTriageRun(run));
     this.executor.expireStrandedRuns(this.now());
+  }
+
+  /**
+   * Whether a run is triage work, which ends with `report_triage`, never with the PM session's
+   * status. Once the automation is gone (deleted, file removed) its definition can't say what the
+   * run was, so the run itself does: only one waiting for the PM's triage report is triage work.
+   */
+  private isTriageRun(run: AutomationRun): boolean {
+    const automation = this.definitions.find(run.automationId);
+    if (!automation) return run.progress?.text === TRIAGE_WAITING_TEXT;
+    return automation.action.type === "triage";
   }
 
   listRuns(query: Partial<ListAutomationRunsQuery>): AutomationRun[] {
