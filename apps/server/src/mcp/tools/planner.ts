@@ -122,6 +122,7 @@ const DecisionItems = z
  */
 export const recordDecisions = defineTool({
   name: "record_decisions",
+  alwaysLoad: true,
   description:
     "Write down what the owner decided and what they turned down, each with the reason in plain words, in the project's notes (the Decisions section). Call it as soon as the owner settles or rejects something, so the next planning chat remembers it and doesn't propose it again. Items already written down are skipped.",
   roles: ["agent"],

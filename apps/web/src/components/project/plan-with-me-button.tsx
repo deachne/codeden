@@ -8,7 +8,7 @@ import { useClient } from "@/lib/api";
 /**
  * "Plan with me" (§8.5): opens the project's Planner session, starting it the first time. The
  * Planner looks at what the project has, asks the owner one question at a time, then hands over
- * the vision and the plan for the owner to approve.
+ * the vision, the plan and the feature map for the owner to approve.
  */
 export function PlanWithMeButton({
   projectId,
@@ -32,7 +32,7 @@ export function PlanWithMeButton({
       variant={variant}
       onClick={() => start.mutate()}
       disabled={start.isPending}
-      title="Talk it through with the Planner: it asks one question at a time, then writes the vision and the plan for you to approve"
+      title="Talk it through with the Planner: it asks one question at a time, then writes the vision, the plan and the feature map for you to approve"
     >
       <MessagesSquare /> Plan with me
     </Button>

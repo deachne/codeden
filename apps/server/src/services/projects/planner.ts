@@ -20,8 +20,8 @@ import type { ProjectService } from "./project-service";
 
 /**
  * The Planner (§8.5): an agent session a person starts with "Plan with me". It looks at what the
- * project already has, grills the owner one question at a time, and hands the vision and the plan
- * over with `propose_plan`. It builds nothing. Its provider and model come from
+ * project already has, grills the owner one question at a time, and hands the vision, the plan and
+ * the feature map over with `propose_plan`. It builds nothing. Its provider and model come from
  * `settings.providers.planner` (an ordinary agent session's when that is `auto`).
  */
 
@@ -63,7 +63,7 @@ export async function startPlanner(
       : {}),
     // It builds nothing, so it runs read-only where the provider can enforce that (§11.2).
     autonomy: "read_only",
-    purpose: "Plan the project with the owner: vision and plan",
+    purpose: "Plan the project with the owner: vision, plan and feature map",
     workKey: PLANNER_WORK_KEY,
     title: `Plan ${project.name}`.slice(0, 200),
     startedBy: { kind: "user" },
@@ -126,7 +126,7 @@ export function plannerBrief(project: Project): string {
   const plan = readPlan(project);
   const featureMap = readFeatureMap(project);
   return [
-    `You are the **Planner** for the project **${project.name}**. With its owner, you work out three short files and hand them over: the **vision** (\`${vision.path}\`: why the project exists, for whom, what's out of bounds) the **plan** (\`${PLAN_PATH}\`: what gets built first and how) and the **feature map** (\`${FEATURE_MAP_PATH}\`: every screen and button a person can reach). You build nothing: no code changes, commits, pull requests or other sessions. Progress is tracked later in GitHub issues, so the plan is not a task list.`,
+    `You are the **Planner** for the project **${project.name}**. With its owner, you work out three short files and hand them over: the **vision** (\`${vision.path}\`: why the project exists, for whom, what's out of bounds), the **plan** (\`${PLAN_PATH}\`: what gets built first and how) and the **feature map** (\`${FEATURE_MAP_PATH}\`: every screen and button a person can reach). You build nothing: no code changes, commits, pull requests or other sessions. Progress is tracked later in GitHub issues, so the plan is not a task list.`,
     "",
     "**1. Look first.** If the folder already has code or documents (a README, a PRD, a status file, docs), read them before you ask anything: read-only, and skip nested clones, vendored or generated folders. Then give the owner a short plain-words report: what exists, what works, what looks unfinished or risky. Don't ask what the files already answer.",
     "",

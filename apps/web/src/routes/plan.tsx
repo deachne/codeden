@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ListChecks, Map as MapIcon } from "lucide-react";
+import { ChevronLeft, FileText, ListChecks, Map as MapIcon } from "lucide-react";
 import { DocEditorPage } from "@/components/project/doc-editor-page";
 import { PlanReviewPanel } from "@/components/project/plan-review/plan-review-panel";
 import { SecondOpinionsButton } from "@/components/project/plan-review/second-opinions-button";
@@ -35,6 +35,11 @@ export function PlanPage({ projectId }: { projectId: string }) {
           <Button size="sm" variant="ghost" asChild>
             <Link to="/projects/$projectId" params={{ projectId }}>
               <ChevronLeft /> Project
+            </Link>
+          </Button>
+          <Button size="sm" variant="ghost" asChild>
+            <Link to="/projects/$projectId/vision" params={{ projectId }}>
+              <FileText /> Vision
             </Link>
           </Button>
           <Button size="sm" variant="ghost" asChild>

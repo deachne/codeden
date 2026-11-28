@@ -31,6 +31,11 @@ export function FeatureMapPage({ projectId }: { projectId: string }) {
       actions={
         <>
           <Button size="sm" variant="ghost" asChild>
+            <Link to="/projects/$projectId" params={{ projectId }}>
+              <ChevronLeft /> Project
+            </Link>
+          </Button>
+          <Button size="sm" variant="ghost" asChild>
             <Link to="/projects/$projectId/plan" params={{ projectId }}>
               <ChevronLeft /> Plan
             </Link>

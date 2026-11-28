@@ -22,20 +22,13 @@ export interface EditableDoc {
  * what changes, and the save with its notices. The page around it (title, links, sidebar) is the
  * caller's.
  */
-export function DocEditorPage<T extends EditableDoc>({
-  docKey,
-  noun,
-  icon,
-  title,
-  defaultPath,
-  data,
-  queryKey,
-  save,
-  testId,
-  actions,
-  aside,
-  banner,
-}: {
+export function DocEditorPage<T extends EditableDoc>(props: DocEditorPageProps<T>) {
+  // Keyed by the file: another project's page starts clean, so the last project's draft, open
+  // review step and save error never carry over.
+  return <DocEditor key={props.docKey} {...props} />;
+}
+
+interface DocEditorPageProps<T extends EditableDoc> {
   /** Distinguishes the editor's state per project and file. */
   docKey: string;
   /** What the file is called in notices: "plan", "feature map". */
@@ -52,7 +45,22 @@ export function DocEditorPage<T extends EditableDoc>({
   aside: ReactNode;
   /** Shown between the header and the editor, when given. */
   banner?: ReactNode;
-}) {
+}
+
+function DocEditor<T extends EditableDoc>({
+  docKey,
+  noun,
+  icon,
+  title,
+  defaultPath,
+  data,
+  queryKey,
+  save,
+  testId,
+  actions,
+  aside,
+  banner,
+}: DocEditorPageProps<T>) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
   const [review, setReview] = useState(false);
@@ -77,6 +85,9 @@ export function DocEditorPage<T extends EditableDoc>({
     },
     onError: (e) => toast.error(`Couldn't save the ${noun}`, { description: e.message }),
   });
+  const { reset: resetSave } = mutation;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: docKey is the trigger: a save error belongs to the file it came from
+  useEffect(() => resetSave(), [docKey, resetSave]);
   const exists = data?.exists ?? false;
   const dirty = draft !== null && (draft !== saved || !exists);
 
