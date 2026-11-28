@@ -16,6 +16,7 @@ import { useClient } from "@/lib/api";
 import { useSession, useSnapshotData } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import {
+  PICTURE_ONLY_ANSWER,
   type PickedPicture,
   PicturePicker,
   toAnswerPictures,
@@ -106,11 +107,17 @@ export function QuestionCard({
       return { ...prev, [qid]: next };
     });
 
+  // A picture can stand in for the typed answer of a question that takes free text, so a
+  // screenshot alone can be sent; options-only questions and number fields still need a real one.
+  const pictureCanAnswer = (q: UserQuestion) =>
+    canAttach && picturesSupported && q.allowFreeText && !q.format;
+  const pictureOnly = (q: UserQuestion) => picked.pictures.length > 0 && pictureCanAnswer(q);
   const final = (): Answers =>
     Object.fromEntries(
       item.questions.map((q) => {
         const text = freeText[q.id]?.trim();
-        return [q.id, [...(answers[q.id] ?? []), ...(text ? [text] : [])]];
+        const given = [...(answers[q.id] ?? []), ...(text ? [text] : [])];
+        return [q.id, given.length === 0 && pictureOnly(q) ? [PICTURE_ONLY_ANSWER] : given];
       }),
     );
   const complete = item.questions.every((q) => (final()[q.id]?.length ?? 0) > 0);
@@ -210,7 +217,7 @@ export function QuestionCard({
                 onChange={(e) => setFreeText((p) => ({ ...p, [q.id]: e.target.value }))}
                 aria-invalid={problem(q) !== undefined}
                 aria-describedby={problem(q) ? `${errorId}-${qi}` : undefined}
-                className="h-8 text-[13px]"
+                className="h-10 text-base sm:h-8 sm:text-[13px]"
               />
             )}
             {problem(q) && (
@@ -239,7 +246,9 @@ export function QuestionCard({
               ? "Tap Approve or Deny. Typing in the chat does not answer this card."
               : item.answeredByChat
                 ? "Click an answer, or just type your reply in the chat."
-                : "The agent is paused until you answer."}
+                : item.questions.some(pictureCanAnswer)
+                  ? "The agent is paused until you answer. A picture alone is enough."
+                  : "The agent is paused until you answer."}
         </span>
         {item.mcpServer && (
           <Button

@@ -45,7 +45,7 @@ import {
   toServiceError,
 } from "../runner-port";
 import type { UtilityService } from "../utility";
-import { assertPicturesAllowed, picturesOnlyText } from "./answer-pictures";
+import { assertPicturesAllowed, picturesOnlyText, withPicturesNote } from "./answer-pictures";
 import { assertProjectActive, inArchivedProject } from "./archived-project";
 import { archivedRoleRefusal, isArchivedRoleSession } from "./archived-role";
 import { freezeChecks, roundAfter, withRound } from "./checks";
@@ -513,7 +513,7 @@ export class SessionService {
         name: "session.respond",
         sessionId: id,
         requestId: req.requestId,
-        response: req.response,
+        response: withPicturesNote(req.response, pictures.length),
       })
       .catch((e) => {
         throw toServiceError(e);
