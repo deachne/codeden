@@ -68,7 +68,8 @@ describe("role session retries after a failed turn (§8.2)", () => {
     await waitUntil(async () =>
       (await h.detail(pmId)).session.status === "failed" ? true : undefined,
     );
-    // Out of retries: the update waits, undelivered, for the PM's next message.
+    // Out of retries: the update waits, undelivered, for the PM's next message. A pause on
+    // purpose (longer than both retry delays): the claim is that no further wake happens.
     await new Promise((r) => setTimeout(r, 1_000));
     expect((await items(pmId)).filter((r) => r.item.kind === "notice")).toHaveLength(3);
     const waiting = orchestration.notices.undelivered("pm", h.projectId);

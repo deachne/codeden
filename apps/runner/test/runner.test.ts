@@ -189,7 +189,7 @@ describe("runner", () => {
     // Ack only the first half, then drop the connection.
     const half = Math.floor(events.length / 2);
     server.send({ type: "ack", seq: half });
-    await new Promise((r) => setTimeout(r, 50));
+    // No pause needed: the reconnect below resumes with `lastAckedSeq: half`, which acks too.
     await server.close();
 
     const again = await TestServer.connect(runner);

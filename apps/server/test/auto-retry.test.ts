@@ -237,6 +237,7 @@ describe("AutoRetry", () => {
     const id = newSession();
     const resets = new Date(Date.now() + 300).toISOString();
     const turnId = failTurn(id, usage(resets));
+    // A pause on purpose: the retry must NOT fire before the limit resets.
     await wait(100);
     expect(sent).toHaveLength(0);
     expect(notice(id, turnId)?.message).toMatch(
@@ -294,6 +295,7 @@ describe("AutoRetry", () => {
     retry.stop();
     const id = newSession();
     failTurn(id, transient);
+    // A pause on purpose: nothing may be sent before the restarted timer is due.
     await wait(20);
     expect(sent).toHaveLength(0);
     retry = make();

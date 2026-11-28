@@ -170,9 +170,13 @@ describe("ask_user wait: true after the wait timed out", () => {
       response: { kind: "answer", answers: { q1: ["Yes"] } },
     });
     expect(JSON.stringify(await quick)).toMatch(/answered|Yes/);
-    await new Promise((r) => setTimeout(r, 500));
-    expect((await cards())[0]?.item).toMatchObject({ status: "completed" });
-    expect((await cards())[0]?.item).not.toHaveProperty("answeredByChat", true);
+    // The broker clears its wait timer when the answer arrives, so once the card shows
+    // "completed" nothing can flag it afterwards: wait for that state, not for a pause.
+    const answered = await waitUntil(async () => {
+      const c = (await cards())[0];
+      return c?.item.status === "completed" ? c : undefined;
+    });
+    expect(answered.item).not.toHaveProperty("answeredByChat", true);
 
     // Left unanswered: after the wait the card says a chat reply works.
     const slow = await h.server.services.tools.call(
