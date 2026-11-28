@@ -167,11 +167,11 @@ export const GithubPr = z.object({
    */
   plainWords: z.string().nullable().optional(),
   /** Lines added across the PR's diff; null/absent on rows synced before the size was tracked. */
-  additions: z.number().int().nonnegative().nullable().optional(),
+  additions: z.int().nonnegative().nullable().optional(),
   /** Lines removed across the PR's diff; null/absent on rows synced before it was tracked. */
-  deletions: z.number().int().nonnegative().nullable().optional(),
+  deletions: z.int().nonnegative().nullable().optional(),
   /** Number of files the PR changes; null/absent on rows synced before it was tracked. */
-  changedFiles: z.number().int().nonnegative().nullable().optional(),
+  changedFiles: z.int().nonnegative().nullable().optional(),
   /** The CodeDen session that owns the PR (created it, or works on its head branch). */
   sessionId: Id.nullable(),
   createdAt: Timestamp.nullable(),
