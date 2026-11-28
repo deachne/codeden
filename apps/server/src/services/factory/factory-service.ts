@@ -43,6 +43,7 @@ import {
   type ParkIdeaRequest,
   type PlanResponse,
   type Project,
+  type ProjectIdeasResponse,
   type RawEventEnvelope,
   type ReviewVerdict,
   type ScorecardDays,
@@ -102,6 +103,12 @@ import {
 import { reportReproduction, submitAnalysis } from "./pipeline";
 import { localDay } from "./policy";
 import { assertNoMergedPr } from "./pr-gone";
+import {
+  listProjectIdeas,
+  planProjectIdea,
+  setProjectIdeaAside,
+  showProjectIdeas,
+} from "./project-ideas";
 import { ProviderBackoffStore } from "./provider-backoffs";
 import { approveRelease } from "./release";
 import { revertsOnResume } from "./revert";
@@ -813,6 +820,30 @@ export class FactoryService {
   setParkedIdeaAside(projectId: string, id: string): ParkedIdea {
     this.deps.projects.get(projectId);
     return setParkedIdeaAside(this.ctx, projectId, id);
+  }
+
+  /** The project's ideas from the Ideas repository, the owner's own first (`list_project_ideas`). */
+  listProjectIdeas(projectId: string): Promise<ProjectIdeasResponse> {
+    return listProjectIdeas(this.ctx, this.deps.projects.get(projectId));
+  }
+
+  /** Put the project's ideas not shown yet on its Inbox card (`show_project_ideas`). */
+  showProjectIdeas(projectId: string): Promise<{ raised: number; unreachable: boolean }> {
+    return showProjectIdeas(this.ctx, this.deps.projects.get(projectId));
+  }
+
+  /** "Not now" on one of the project's ideas: label it `someday` and take it off the card. */
+  setProjectIdeaAside(projectId: string, number: number): Promise<void> {
+    return setProjectIdeaAside(this.ctx, this.deps.projects.get(projectId), number);
+  }
+
+  /** "Plan it": `send` hands the project's PM the grill brief; the idea leaves the card. */
+  planProjectIdea(
+    projectId: string,
+    number: number,
+    send: (text: string) => Promise<unknown>,
+  ): Promise<void> {
+    return planProjectIdea(this.ctx, this.deps.projects.get(projectId), number, send);
   }
 
   /** Yes to a suggested check: file the issue that builds it (the usual pipeline takes over). */

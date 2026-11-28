@@ -737,6 +737,8 @@ export function mockFactoryApi(world: MockWorld): FactoryApi {
         }),
       ),
     setParkedIdeaAside: async (id, ideaId) => delay(setIdea(id, ideaId, { status: "not_now" })),
+    setProjectIdeaAside: async () => delay(undefined),
+    planProjectIdea: async () => delay(undefined),
     acceptLessonCheck: async () =>
       delay({ number: 901, url: "https://github.com/acme/app/issues/901" }),
     forgetLesson: async (id, lessonId) => {

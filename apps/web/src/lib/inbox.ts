@@ -30,6 +30,7 @@ const GROUPS: { id: InboxItemKind; title: string; filter: Exclude<InboxFilter, "
   { id: "message", title: "Messages", filter: "reviews" },
   // A nudge, not a request: listed under All only.
   { id: "parked_ideas", title: "New parked ideas", filter: null },
+  { id: "project_ideas", title: "Your ideas", filter: null },
 ];
 
 const priorityRank = { high: 0, normal: 1, low: 2 };

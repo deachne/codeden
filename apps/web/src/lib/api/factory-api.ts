@@ -133,6 +133,10 @@ export interface FactoryApi {
   buildParkedIdea(projectId: string, ideaId: string): Promise<ParkedIdea>;
   /** "Not now": hide the idea (never deleted). 409 `parked_idea_building` once it is being built. */
   setParkedIdeaAside(projectId: string, ideaId: string): Promise<ParkedIdea>;
+  /** "Not now" on one of the project's ideas card: label it `someday`. 404 `project_idea_not_found`. */
+  setProjectIdeaAside(projectId: string, number: number): Promise<void>;
+  /** "Plan it": the project's PM grills the idea with the owner; nothing is filed yet. */
+  planProjectIdea(projectId: string, number: number): Promise<void>;
   /** The owner checks editor: the checks in force, the latest runs, whether a dev server is set. */
   ownerChecks(projectId: string): Promise<OwnerChecksResponse>;
   /** Write an owner check (409 `owner_checks_full`). */
@@ -252,6 +256,10 @@ export function httpFactoryApi(http: Fetcher): FactoryApi {
         {},
         (v) => ParkedIdeaResponse.parse(v).idea,
       ),
+    setProjectIdeaAside: (id, number) =>
+      post(`${p(id)}/factory/project-ideas/${number}/not-now`, {}, () => undefined),
+    planProjectIdea: (id, number) =>
+      post(`${p(id)}/factory/project-ideas/${number}/plan-it`, {}, () => undefined),
     acceptLessonCheck: (id, lessonId) =>
       call(
         "POST",
