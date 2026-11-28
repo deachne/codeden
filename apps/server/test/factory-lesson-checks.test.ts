@@ -172,6 +172,40 @@ describe("suggested checks for repeated lessons", () => {
     expect(cards("dismissed")).toHaveLength(1);
   });
 
+  it("count the review round that asked for the changes, and no other verdict", async () => {
+    await start();
+    await reviewed(3, 1, CHANGELOG);
+    answer = matches(CHANGELOG);
+    // Issue 4 is asking for its first fix round: attempts is still 0 until the loop sends it back.
+    const built = await verifying("success", "Work 4", 4);
+    await review(built.id, {
+      ...APPROVE,
+      verdict: "request_changes",
+      summary: "No changelog fragment",
+      lessons: [CHANGELOG_AGAIN],
+    });
+    expect(cards()[0]?.body).toContain("2 fix rounds so far (issue #3: 1, issue #4: 1)");
+  });
+
+  it("file nothing new when an open issue already carries the lesson's marker", async () => {
+    await start();
+    await reviewed(3, 1, CHANGELOG);
+    answer = matches(CHANGELOG);
+    await reviewed(4, 1, CHANGELOG_AGAIN);
+    // A crash after GitHub took the issue but before the card was resolved leaves it behind.
+    const marker = `<!-- codeden:factory lesson-check lesson=${idOf(CHANGELOG_AGAIN)} -->`;
+    const left = await env.gh.createIssue(env.project.id, {
+      title: "Add a lint rule",
+      body: `Earlier attempt\n${marker}`,
+      labels: ["codeden-factory"],
+    });
+    const before = env.gh.issues.length;
+    const issue = await env.factory.acceptLessonCheck(env.project.id, idOf(CHANGELOG));
+    expect(issue.number).toBe(left.number);
+    expect(env.gh.issues).toHaveLength(before);
+    expect(cards("resolved")).toHaveLength(1);
+  });
+
   it('never offer a retired lesson, and say "earlier work" when a lesson\'s work is gone', async () => {
     await start();
     const saved = (id: string, text: string) =>

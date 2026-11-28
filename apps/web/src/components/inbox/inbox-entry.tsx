@@ -147,9 +147,12 @@ export function InboxEntry({ item, focused = false }: { item: InboxItem; focused
             />
           )}
           {item.body &&
-            // Changed setup commands come as a code block to read before allowing them; other
-            // bodies keep their line breaks (a changed automation's diff, a PM's change list).
-            (item.kind === "setup_change" || item.id.startsWith(FACTORY_DECISION_PREFIX) ? (
+            // Changed setup commands come as a code block to read before allowing them, and a
+            // suggested check lists its lessons as bullets; other bodies keep their line breaks
+            // (a changed automation's diff, a PM's change list).
+            (item.kind === "setup_change" ||
+            item.kind === "lesson_check" ||
+            item.id.startsWith(FACTORY_DECISION_PREFIX) ? (
               <div className="mt-2 text-[13px]">
                 <Markdown>{item.body}</Markdown>
               </div>

@@ -223,7 +223,7 @@ export function InboxActions({ item }: { item: InboxItem }) {
             <ShieldCheck /> {buildCheck.isPending ? "Filing…" : "Build the check"}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => dismiss.mutate()} disabled={busy}>
-            Not now
+            Skip for good
           </Button>
         </>
       );

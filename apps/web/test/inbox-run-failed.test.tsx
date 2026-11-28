@@ -97,3 +97,14 @@ describe("failed runs in the inbox (#275)", () => {
     }
   });
 });
+
+describe("suggested checks in the inbox (#218)", () => {
+  it("lists the lessons as bullets and says the skip is for good", async () => {
+    renderWithClient(<InboxPage />, createMockClient(), { withRouter: true });
+    const card = await entry("inbox:lesson-check:p-storefront:lesson-a:lesson-b");
+    expect(card.querySelectorAll("li")).toHaveLength(2);
+    expect(card.textContent).not.toContain("- Every user-facing");
+    expect(within(card).getByRole("button", { name: "Skip for good" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: "Not now" })).toBeNull();
+  });
+});

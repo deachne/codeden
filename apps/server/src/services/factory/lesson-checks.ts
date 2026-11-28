@@ -77,16 +77,27 @@ export function parseLessonCheck(
   }
 }
 
-/** Where a lesson came from, in plain words. */
-function costOf(ctx: FactoryContext, itemId: string, current?: FactoryItem): LessonCheckCost {
+/**
+ * Where a lesson came from, in plain words. `current` is the work being reviewed now, as it was
+ * when the verdict came in: when that verdict asked for changes (`triggering`), its revise round
+ * hasn't been counted in `attempts` yet (the loop adds it later), so it is counted here.
+ */
+function costOf(
+  ctx: FactoryContext,
+  itemId: string,
+  current?: FactoryItem,
+  triggering = false,
+): LessonCheckCost {
   // Only the work being reviewed now stands in for itself; an earlier item that is gone is "earlier work".
-  const item = ctx.store.item(itemId) ?? (current?.id === itemId ? current : undefined);
+  const isCurrent = current?.id === itemId;
+  // The snapshot, not the store: the loop may start the revise round while GitHub is being read.
+  const item = isCurrent ? current : ctx.store.item(itemId);
   const source = item?.issue
     ? `issue #${item.issue.number}`
     : item?.pr
       ? `pull request #${item.pr.number}`
       : "earlier work";
-  return { source, rounds: item?.attempts ?? 0 };
+  return { source, rounds: (item?.attempts ?? 0) + (isCurrent && triggering ? 1 : 0) };
 }
 
 /** The lessons with no check suggested yet, newest first, other than `lesson` and its own work's. */
@@ -108,23 +119,30 @@ function candidatesFor(ctx: FactoryContext, lesson: FactoryLesson): FactoryLesso
  * another. A lesson that is new is compared with the project's others by one call to the utility
  * model; one recorded again by other work is already a repeat, and the model is only asked which
  * check would stop it. No answer or no match: no card. The caller checks that learning is on.
- * Never throws.
+ * `askedForChanges`: the verdict that recorded them asked for changes, a fix round that counts
+ * towards what the lessons cost. Never throws.
  */
 export async function suggestLessonChecks(
   ctx: FactoryContext,
   item: FactoryItem,
   recorded: readonly FactoryLesson[],
+  askedForChanges = false,
 ): Promise<void> {
   for (const lesson of recorded) {
     try {
-      await suggestOne(ctx, item, lesson);
+      await suggestOne(ctx, item, lesson, askedForChanges);
     } catch (error) {
       ctx.log?.(`factory: suggesting a check for lesson ${lesson.id}: ${errorMessage(error)}`);
     }
   }
 }
 
-async function suggestOne(ctx: FactoryContext, item: FactoryItem, recorded: FactoryLesson) {
+async function suggestOne(
+  ctx: FactoryContext,
+  item: FactoryItem,
+  recorded: FactoryLesson,
+  askedForChanges: boolean,
+) {
   const lesson = ctx.store.lesson(recorded.projectId, recorded.id);
   if (!lesson || lesson.removedAt || lesson.checkSuggestion || isRetiredLesson(lesson.text)) return;
   const repeat = lesson.times > 1;
@@ -149,8 +167,8 @@ async function suggestOne(ctx: FactoryContext, item: FactoryItem, recorded: Fact
   // Oldest first: the work the match came from (the lesson's first recording when it came back),
   // then the work that just recorded this one.
   const costs = repeat
-    ? [costOf(ctx, lesson.itemId, item), costOf(ctx, item.id, item)]
-    : [costOf(ctx, match.itemId, item), costOf(ctx, lesson.itemId, item)];
+    ? [costOf(ctx, lesson.itemId, item), costOf(ctx, item.id, item, askedForChanges)]
+    : [costOf(ctx, match.itemId, item), costOf(ctx, lesson.itemId, item, askedForChanges)];
   const suggestion: LessonCheckSuggestion = {
     withLessonId: match.id,
     at: ctx.now().toISOString(),
@@ -193,8 +211,24 @@ function issueBody(lessons: readonly FactoryLesson[], s: LessonCheckSuggestion):
     `Add a ${s.check} that makes this mistake fail the build by itself. It must fail on the mistake and pass on the code as it is now, and it must come with a note saying what it checks.`,
     "",
     "_Filed by the CodeDen factory, after the owner agreed to turn a repeated lesson into an automatic check._",
-    `<!-- codeden:factory lesson-check lesson=${lessons[0]?.id} -->`,
+    issueMarker(lessons[0]?.id),
   ].join("\n");
+}
+
+/** The comment in a filed issue's body that says which lesson it was filed for. */
+function issueMarker(lessonId: string | undefined): string {
+  return `<!-- codeden:factory lesson-check lesson=${lessonId} -->`;
+}
+
+/**
+ * An open issue already filed for either lesson of a card: a crash between filing and resolving the card
+ * leaves one, and saying yes again must find it, not file a second.
+ */
+function openIssueFor(ctx: FactoryContext, projectId: string, lessonIds: readonly string[]) {
+  const markers = lessonIds.map(issueMarker);
+  return (
+    ctx.github.openIssues(projectId).find((i) => markers.some((m) => i.body?.includes(m))) ?? null
+  );
 }
 
 /** What the card's yes resolves with, so a second yes finds the issue instead of filing another. */
@@ -227,12 +261,19 @@ export async function acceptLessonCheck(
   try {
     const other = s.withLessonId === lesson.id ? null : ctx.store.lesson(projectId, s.withLessonId);
     const title = `Add a ${s.check} so this mistake fails the build: ${lesson.text}`.slice(0, 200);
-    const created = await ctx.github.createIssue(projectId, {
-      title,
-      body: issueBody(other ? [lesson, other] : [lesson], s),
-      labels: [FACTORY_LABEL],
-    });
-    const issue: GitHubIssueRef = { ...created, title: created.title ?? title };
+    const filed = openIssueFor(ctx, projectId, [lesson.id, s.withLessonId]);
+    const created =
+      filed ??
+      (await ctx.github.createIssue(projectId, {
+        title,
+        body: issueBody(other ? [lesson, other] : [lesson], s),
+        labels: [FACTORY_LABEL],
+      }));
+    const issue: GitHubIssueRef = {
+      number: created.number,
+      url: created.url,
+      title: created.title ?? title,
+    };
     ctx.inbox.close(card, "resolved", {
       by: "factory",
       note: `Issue #${issue.number} filed to build the ${s.check} (${lessonCheckRounds(s.costs)} fix rounds so far)`,

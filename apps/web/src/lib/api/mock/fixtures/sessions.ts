@@ -1,4 +1,9 @@
-import type { ConflictRecord, InboxItem, Session } from "@codeden/contracts";
+import {
+  type ConflictRecord,
+  type InboxItem,
+  lessonCheckCard,
+  type Session,
+} from "@codeden/contracts";
 import { ago, gh, makeSession } from "./helpers";
 
 const sf = gh("hearth-co/storefront");
@@ -275,6 +280,26 @@ export const inboxItems: InboxItem[] = [
     sessionId: "s-a11y",
     pr: sf.pr(58, "Accessibility fixes on the product page", "open"),
     createdAt: ago(96),
+  }),
+  inbox({
+    id: "inbox:lesson-check:p-storefront:lesson-a:lesson-b",
+    kind: "lesson_check",
+    notify: "factory",
+    priority: "low",
+    projectId: "p-storefront",
+    ...lessonCheckCard({
+      lessons: [
+        "Every user-facing change adds a changelog fragment in changes/.",
+        "Remember a changes/ file for each change a user can see.",
+      ],
+      costs: [
+        { source: "issue #3", rounds: 2 },
+        { source: "issue #4", rounds: 1 },
+      ],
+      check: "lint rule",
+      why: "Changelog notes keep being forgotten.",
+    }),
+    createdAt: ago(30),
   }),
   inbox({
     id: "ib-failed",
