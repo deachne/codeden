@@ -1,4 +1,8 @@
-import type { AutomationRun, AutomationRunStatus } from "@codeden/contracts";
+import {
+  type AutomationRun,
+  type AutomationRunStatus,
+  DELETED_AUTOMATION_NAME,
+} from "@codeden/contracts";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, History, X } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -23,12 +27,15 @@ const FILTERS: { id: AutomationRunStatus | "all"; label: string }[] = [
 function RunRow({
   run,
   name,
+  gone,
   projectId,
   onCancel,
   showAutomation,
 }: {
   run: AutomationRun;
   name: string;
+  /** The run's automation no longer exists, so there is no page to link to. */
+  gone: boolean;
   projectId: string;
   onCancel: () => void;
   showAutomation: boolean;
@@ -54,15 +61,18 @@ function RunRow({
         {status.label}
       </span>
       <span className="min-w-0">
-        {showAutomation && (
-          <Link
-            to="/projects/$projectId/automations/$automationId"
-            params={{ projectId, automationId: run.automationId }}
-            className="block truncate font-medium hover:underline"
-          >
-            {name}
-          </Link>
-        )}
+        {showAutomation &&
+          (gone ? (
+            <span className="block truncate font-medium text-muted-foreground">{name}</span>
+          ) : (
+            <Link
+              to="/projects/$projectId/automations/$automationId"
+              params={{ projectId, automationId: run.automationId }}
+              className="block truncate font-medium hover:underline"
+            >
+              {name}
+            </Link>
+          ))}
         <span className="block truncate text-2xs text-muted-foreground">
           {run.skipReason ? (
             <span className="text-status-waiting">{SKIP_REASON[run.skipReason]}</span>
@@ -123,12 +133,14 @@ export function RunsTable({
     limit,
     ...(filter === "all" ? {} : { status: filter }),
   });
-  const { data } = useAutomations(projectId);
+  // Every project's automations, so one that only stopped applying here isn't called deleted.
+  const { data } = useAutomations();
   const actions = useAutomationActions(projectId);
-  const nameOf = (id: string) =>
-    data?.automations.find((i) => i.automation.id === id)?.automation.name ?? id;
+  const find = (id: string) => data?.automations.find((i) => i.automation.id === id)?.automation;
+  // Until the list has loaded, keep the id rather than call a live automation deleted.
+  const nameOf = (id: string) => find(id)?.name ?? (data ? DELETED_AUTOMATION_NAME : id);
   const stepsOf = (id: string) => {
-    const action = data?.automations.find((i) => i.automation.id === id)?.automation.action;
+    const action = find(id)?.action;
     return action?.type === "recipe" ? action.steps : undefined;
   };
   const list = runs.data ?? [];
@@ -169,6 +181,7 @@ export function RunsTable({
               <RunRow
                 run={run}
                 name={nameOf(run.automationId)}
+                gone={Boolean(data) && !find(run.automationId)}
                 projectId={projectId}
                 showAutomation={!automationId}
                 onCancel={() => actions.cancelRun.mutate(run.id)}

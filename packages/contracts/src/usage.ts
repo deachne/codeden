@@ -171,6 +171,9 @@ export const UsageSessionRow = z.object({
 });
 export type UsageSessionRow = z.infer<typeof UsageSessionRow>;
 
+/** The name shown for an automation's spend or runs once its definition is gone (deleted). */
+export const DELETED_AUTOMATION_NAME = "Deleted automation";
+
 /** Spend of one automation. */
 export const AutomationSpend = z.object({
   automationId: Id,

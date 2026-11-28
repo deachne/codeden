@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AutomationRun } from "@codeden/contracts";
+import { AutomationGuards, type AutomationRun } from "@codeden/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Database, openDatabase } from "../src/db/client";
 import { sessions } from "../src/db/schema";
@@ -125,5 +125,46 @@ describe("AutomationExecutor.expireStrandedRuns", () => {
       finishedAt: now.toISOString(),
     });
     expect(saved[0]?.error?.message).toContain("cut off and never resumed");
+  });
+});
+
+describe("AutomationExecutor.fire scans for stranded runs once", () => {
+  it("passes the runs it just expired to the cap check instead of scanning again", async () => {
+    const now = new Date("2026-11-10T12:00:00.000Z");
+    let scans = 0;
+    let capCheckSaw: ReadonlySet<string> | undefined;
+    const executor = new AutomationExecutor({
+      now: () => now,
+      repo: { find: () => undefined, activeWork: () => [] },
+      orchestration: () => ({ sendToRole: async () => ({ sessionId: "s-new" }) }),
+      runs: {
+        stranded: () => {
+          scans++;
+          return [{ id: "stuck", status: "running" } as AutomationRun];
+        },
+        countToday: () => 0,
+        activeCount: (_a: string, _p: string, _n: Date, stranded: ReadonlySet<string>) => {
+          capCheckSaw = stranded;
+          return 0;
+        },
+        save: (r: AutomationRun) => r,
+      },
+    } as unknown as ExecutorDeps);
+    const automation = {
+      id: "a1",
+      name: "Notes",
+      action: { type: "message_pm", message: "hi" },
+      guards: AutomationGuards.parse({}),
+    };
+    const res = await executor.fire({
+      automation,
+      project: { id: "p1" },
+      triggeredBy: "cron",
+      timezone: "UTC",
+      vars: {},
+    } as never);
+    expect(res.status).toBe("started");
+    expect(scans).toBe(1);
+    expect([...(capCheckSaw ?? [])]).toEqual(["stuck"]);
   });
 });

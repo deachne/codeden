@@ -165,9 +165,9 @@ export class AutomationExecutor {
 
   /**
    * Fail runs whose session was cut off (runner gone) and never resumed within the limit, so
-   * the owner sees why instead of a Running that never ends.
+   * the owner sees why instead of a Running that never ends. Returns the ids it found.
    */
-  expireStrandedRuns(now: Date = this.deps.now()): void {
+  expireStrandedRuns(now: Date = this.deps.now()): Set<string> {
     const hours = Math.round(INTERRUPTED_RUN_LIMIT_MS / 3600_000);
     const stranded = this.deps.runs.stranded(now);
     this.failStale(
@@ -183,6 +183,7 @@ export class AutomationExecutor {
         this.deps.repo.update(session.id, (s) => ({ ...s, status: "interrupted" }));
       }
     }
+    return new Set(stranded.map((run) => run.id));
   }
 
   private failStale(
@@ -225,7 +226,7 @@ export class AutomationExecutor {
     const { automation, project, triggeredBy } = req;
     const now = this.deps.now();
     if (automation.action.type === "triage") this.expireStaleTriage(automation.id, project.id, now);
-    this.expireStrandedRuns(now);
+    const stranded = this.expireStrandedRuns(now);
     const run = this.newRun(req, now);
     const workKey = run.workKey;
     const skip = (reason: SkipReason): RunAutomationResponse => ({
@@ -250,7 +251,7 @@ export class AutomationExecutor {
     if (overlap.kind === "conflict") return { status: "conflict", existing: overlap.existing };
     if (overlap.kind === "skip") return skip(overlap.reason);
     const decision = overlap.kind === "decide" ? overlap.decision : undefined;
-    const active = this.deps.runs.activeCount(automation.id, project.id, now);
+    const active = this.deps.runs.activeCount(automation.id, project.id, now, stranded);
     if (
       overConcurrencyCap(automation.guards, triggeredBy, active, decision?.resolution === "wait")
     ) {
