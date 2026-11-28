@@ -7,6 +7,7 @@ import {
   ParkedIdea,
   ParkIdeaRequest,
   parkedIdeaKey,
+  parkedIdeaLooseKey,
   parkedIdeaShown,
   parkedIdeasCard,
   Settings,
@@ -48,6 +49,21 @@ describe("parked ideas", () => {
 
   it("treats the same title the same way whatever the case or end punctuation", () => {
     expect(parkedIdeaKey("  Warn me  early. ")).toBe(parkedIdeaKey("warn me early"));
+  });
+
+  it("gives reworded titles one loose key: word endings and small filler words don't matter", () => {
+    const loose = parkedIdeaLooseKey;
+    expect(loose("Use plain words in the archive project dialog")).toBe(
+      loose("Use plainer words in archive project dialog."),
+    );
+    expect(loose("Show what each agent run cost")).toBe(loose("Shows what each agent run costs"));
+    // A different idea keeps a different key, and word order still counts.
+    expect(loose("Use plain words in the archive project dialog")).not.toBe(
+      loose("Use plain words in the delete project dialog"),
+    );
+    expect(loose("Warn me early")).not.toBe(loose("Early warn me"));
+    // Nothing but filler: no loose key, so the exact key alone decides.
+    expect(loose("The a of")).toBe("");
   });
 
   it("shows only parked ideas younger than 60 days", () => {

@@ -13,6 +13,7 @@ import { featureMapBrief } from "../projects/feature-map-file";
 import { planBrief } from "../projects/plan-file";
 import { type ScoutAgent, scoutAgent } from "./agent-choice";
 import { budgetSpend, type FactoryContext, visionOf } from "./context";
+import { existingIdeas } from "./existing-ideas";
 import { heldFollowUps } from "./follow-ups-held";
 import { itemHeld } from "./hold";
 import { awaitingStart } from "./late-start";
@@ -250,6 +251,7 @@ async function startRound(
     known: knownTitles(ctx, project.id),
     firstRound: !reuse,
     followUps: heldFollowUps(ctx, project.id),
+    ideas: await existingIdeas(ctx, project),
   });
   let sessionId: string;
   if (reuse) {
@@ -393,12 +395,13 @@ async function advanceRound(
   const known = knownTitles(ctx, project.id);
   // Review follow-ups held for the scout compete with the findings for the round's issues.
   const followUps = heldFollowUps(ctx, project.id);
+  const ideas = await existingIdeas(ctx, project);
   // A round planned without area reviewers while the limit held: the scout reviews by itself now.
   await ctx.sessions.message(
     s.id,
     lenses.length === 0
-      ? scoutSelfReviewPrompt({ maxIssues, known, followUps })
-      : scoutFilePrompt({ findings: round.findings, maxIssues, known, followUps }),
+      ? scoutSelfReviewPrompt({ maxIssues, known, followUps, ideas })
+      : scoutFilePrompt({ findings: round.findings, maxIssues, known, followUps, ideas }),
   );
   const released = releaseRound({ ...round, lenses }, now);
   return { ...scout, round: { ...released, phase: "filing", sentAt: at } };

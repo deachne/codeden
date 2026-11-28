@@ -245,6 +245,13 @@ export class FakeFactoryGithub implements FactoryGithub {
     if (issue) issue.labels = [...new Set([...issue.labels, ...labels])];
   }
 
+  async listIdeasIssues(_repo: string, label: string) {
+    if (this.ideasDown) throw new Error("GitHub is unreachable");
+    return this.ideas
+      .filter((i) => i.labels.includes(label))
+      .map((i) => ({ number: i.number, title: i.title, labels: i.labels }));
+  }
+
   async commentIdeasIssue(_repo: string, number: number, body: string): Promise<void> {
     if (this.ideasDown) throw new Error("GitHub is unreachable");
     this.ideas.find((i) => i.number === number)?.comments.push(body);

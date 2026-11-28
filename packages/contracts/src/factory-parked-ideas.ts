@@ -95,6 +95,57 @@ export function parkedIdeaKey(title: string): string {
     .toLowerCase();
 }
 
+/** Small words the loose key ignores. */
+const IDEA_FILLER = new Set([
+  "a",
+  "an",
+  "the",
+  "to",
+  "of",
+  "in",
+  "on",
+  "for",
+  "and",
+  "our",
+  "your",
+  "its",
+  "this",
+  "that",
+  "with",
+]);
+
+/** Cuts one common ending off a word, only when at least three letters stay. */
+function ideaStem(word: string): string {
+  for (const end of ["ing", "est", "er", "ed", "ly", "es", "s"]) {
+    if (word.endsWith(end) && word.length - end.length >= 3) return word.slice(0, -end.length);
+  }
+  return word;
+}
+
+/**
+ * A looser key for catching reworded repeats: lowercase words without punctuation or small filler
+ * words ("a", "the", "to"), each cut back to its stem, so "Use plain words in the dialog" and "Use
+ * plainer words in a dialog" share it. Word order is kept. It is only for comparing; the stored
+ * `parkedIdeaKey` does not change. Empty when the title has no words besides filler.
+ */
+export function parkedIdeaLooseKey(title: string): string {
+  return title
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w !== "" && !IDEA_FILLER.has(w))
+    .map(ideaStem)
+    .join(" ");
+}
+
+/** Where an idea the scout already knows about stands. */
+export type ExistingIdeaState = "parked" | "set_aside" | "building" | "open";
+
+/** One idea that already exists for a project, as the scout's prompt lists it (title only). */
+export interface ExistingIdea {
+  title: string;
+  state: ExistingIdeaState;
+}
+
 /** A text on one line with secrets masked, cut to `max` and ended with "…". */
 export function cleanIdeaText(text: string, max: number): string {
   const one = redactSecrets(text.trim().replace(/\s+/g, " "));
