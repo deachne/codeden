@@ -295,7 +295,8 @@ describe("AutoRetry", () => {
     retry.stop();
     const id = newSession();
     failTurn(id, transient);
-    // A pause on purpose: nothing may be sent before the restarted timer is due.
+    // A pause on purpose: while the service is stopped nothing may be sent; the restart below
+    // then picks the pending retry up.
     await wait(20);
     expect(sent).toHaveLength(0);
     retry = make();

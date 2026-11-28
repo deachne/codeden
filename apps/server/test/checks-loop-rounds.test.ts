@@ -57,6 +57,7 @@ async function atTheCapAgain(id: string): Promise<void> {
 /** Let a turn that just started run its course, and whatever the loop does after it. */
 async function settle(turns: number): Promise<void> {
   await until(() => c.turnCount() >= turns);
+  // A pause on purpose: callers assert that nothing more starts, so there is no event to wait for.
   await wait(100);
 }
 

@@ -157,7 +157,14 @@ describe("BrowserBridge viewport and agent activity", () => {
     const b = await connect();
     expect(b.messages).toContainEqual({ type: "agent", acting: true });
     agentActivity.end("s1");
-    await new Promise((r) => setTimeout(r, 80));
+    // The activity timer ends the agent's turn on its own: wait for both viewers to hear it.
+    const stopped = (v: { messages: unknown[] }) =>
+      JSON.stringify(v.messages.at(-1)) === JSON.stringify({ type: "agent", acting: false });
+    const deadline = Date.now() + 5_000;
+    while (!(stopped(a) && stopped(b))) {
+      if (Date.now() > deadline) throw new Error("timed out");
+      await new Promise((r) => setTimeout(r, 5));
+    }
     expect(a.messages.at(-1)).toEqual({ type: "agent", acting: false });
     expect(b.messages.at(-1)).toEqual({ type: "agent", acting: false });
   });

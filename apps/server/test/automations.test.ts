@@ -364,6 +364,7 @@ describe("automations (§10): scheduler, guards, runs, PM tools, files", () => {
         } as never,
       ]);
     failedNotice("n-manual-1");
+    // A pause on purpose: no run may start, so there is no event to wait for.
     await new Promise((r) => setTimeout(r, 200));
     expect(await runs(onFinish)).toEqual([]);
     // ...but a manual run still does.

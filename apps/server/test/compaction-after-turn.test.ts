@@ -49,6 +49,7 @@ describe("the checks loop after a compaction", () => {
     await until(() => c.turnCount() >= 2);
     const compaction = "u2";
     expect(c.env.repo.turn(id, compaction)).toMatchObject({ kind: "compact", status: "completed" });
+    // A pause on purpose: the assertions below say nothing more happens, so there is no event to wait for.
     await wait(100);
     // No card on the compaction turn, no second run of the checks, no message to the agent.
     expect(c.card(id, compaction)).toBeUndefined();
@@ -104,7 +105,6 @@ describe("utility hooks after a compaction", () => {
 
   const agent = (sessionId: string, ...events: AgentEvent[]) =>
     env.store.append(events.map((e) => agentEventToNewEvent(sessionId, e)));
-  const settle = () => wait(50);
 
   it("asks the utility model nothing about a finished compaction turn", async () => {
     const s = env.addSession({ status: "running", title: null });
@@ -131,7 +131,7 @@ describe("utility hooks after a compaction", () => {
       },
       { type: "turn.completed", threadId: T, turnId: "u1" },
     );
-    await settle();
+    await until(() => jobs.length === 3 && env.repo.item(s.id, "followups-u1") !== undefined);
     // A work turn still gets its utility jobs (and the first message one for the title).
     expect(jobs).toEqual([
       ["title", null],
@@ -159,7 +159,9 @@ describe("utility hooks after a compaction", () => {
       },
       { type: "turn.completed", threadId: T, turnId: "c1" },
     );
-    await settle();
+    // A pause on purpose: the compaction turn must NOT trigger utility jobs, so there is no
+    // event to wait for.
+    await wait(50);
     expect(env.repo.turn(s.id, "c1")).toMatchObject({ kind: "compact", status: "completed" });
     expect(jobs).toEqual([]);
     expect(env.repo.item(s.id, "followups-c1")).toBeUndefined();
