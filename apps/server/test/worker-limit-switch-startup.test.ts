@@ -7,6 +7,7 @@ import {
   type Automation,
   type AutomationRun,
   agentEventToNewEvent,
+  PROVIDER_SWITCH_CODE,
   type ProviderInfo,
   type Session,
 } from "@codeden/contracts";
@@ -165,39 +166,98 @@ describe("an automation run whose session hits a usage limit, with the real star
     ],
   };
 
-  it("follows a standard run's work to the new session and doesn't retry the old one", async () => {
+  /** A session's turn runs and completes: it ends idle. */
+  function completeTurn(sessionId: string): void {
+    const thread = `t-${sessionId}`;
+    server.store.append(
+      [
+        { type: "thread.started", thread: { id: thread } },
+        { type: "turn.started", threadId: thread, turnId: "w1" },
+        { type: "turn.completed", threadId: thread, turnId: "w1" },
+      ].map((e) => agentEventToNewEvent(sessionId, e as never)),
+    );
+  }
+  const holdProviders = () => {
+    let release = () => {};
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return release;
+  };
+  const noticeOf = (sessionId: string) =>
+    server.services.sessionRepo
+      .threadPage(sessionId, T, { limit: 50 })
+      .items.flatMap((r) => (r.item.kind === "notice" ? [r.item] : []))
+      .find((n) => n.code === PROVIDER_SWITCH_CODE);
+
+  it("follows a standard run's work to the new session, whose end then settles the run", async () => {
+    const release = holdProviders();
     const started = await start(standard);
     const old = started.sessionId as string;
     failAtLimit(old);
+    // While the switch decides, the run waits and the retry service leaves the session be.
+    expect(server.services.workerLimitSwitch.isSwitching(old)).toBe(true);
+    await new Promise((r) => setImmediate(r));
+    expect(run(started.id)).toMatchObject({ status: "running", sessionId: old });
+    expect(retries()).toEqual([]);
+    release();
     const moved = await waitUntil(() => {
       const r = run(started.id);
       return r.sessionId && r.sessionId !== old ? r : undefined;
     });
+    const next = moved.sessionId as string;
     expect(moved.status).toBe("running");
-    expect(retries()).toEqual([]);
+    expect(server.services.sessionRepo.get(next).automationRunId).toBe(started.id);
     expect(server.services.workerLimitSwitch.isSwitching(old)).toBe(false);
+    expect(retries()).toEqual([]);
+    expect(noticeOf(old)?.data).toMatchObject({
+      reason: "usage_limit",
+      from: "claude",
+      to: "codex",
+    });
+    // The old session no longer settles the run; the new session's end does.
+    completeTurn(next);
+    await waitUntil(() => (run(started.id).status === "completed" ? true : undefined));
   });
 
-  it("follows a recipe step's work to the new session", async () => {
+  it("follows a recipe step's work to the new session, and the recipe goes on from there", async () => {
+    const release = holdProviders();
     const started = await start(recipe);
     const old = started.sessionId as string;
     failAtLimit(old);
+    expect(server.services.workerLimitSwitch.isSwitching(old)).toBe(true);
+    await new Promise((r) => setImmediate(r));
+    expect(run(started.id).recipe?.steps[0]).toMatchObject({ status: "running", sessionId: old });
+    release();
     const moved = await waitUntil(() => {
       const r = run(started.id);
       return r.recipe?.steps[0]?.sessionId !== old ? r : undefined;
     });
+    const next = moved.sessionId as string;
+    expect(next).not.toBe(old);
     expect(moved.status).toBe("running");
-    expect(moved.recipe?.steps[0]?.sessionId).toBe(moved.sessionId);
+    expect(moved.recipe?.steps[0]).toMatchObject({ status: "running", sessionId: next });
     expect(retries()).toEqual([]);
+    // The new session ends the step, and the recipe starts its next step.
+    completeTurn(next);
+    const advanced = await waitUntil(() => {
+      const r = run(started.id);
+      return r.recipe?.steps[0]?.status === "done" && r.recipe.steps[1]?.sessionId ? r : undefined;
+    });
+    expect(advanced.status).toBe("running");
+    expect(advanced.recipe?.steps[1]).toMatchObject({ status: "running" });
   });
 
   it("settles the run from its session when no provider can take the work", async () => {
     fallback = false;
     const started = await start(standard);
-    failAtLimit(started.sessionId as string);
+    const old = started.sessionId as string;
+    failAtLimit(old);
     await waitUntil(() => (run(started.id).status === "failed" ? true : undefined));
+    expect(noticeOf(old)?.data).toMatchObject({ reason: "no_fallback", to: null });
+    expect(server.services.workerLimitSwitch.isSwitching(old)).toBe(false);
     // The retry service has the session, as it does without the switch.
-    expect(retries()).toEqual([started.sessionId]);
+    expect(retries()).toEqual([old]);
   });
 
   it("settles a standard run when the handoff fails and no other event comes", async () => {
