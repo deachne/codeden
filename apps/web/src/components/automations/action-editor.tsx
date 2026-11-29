@@ -1,5 +1,6 @@
-import type { AutomationAction, TriagePolicy } from "@codeden/contracts";
+import type { AutomationAction, RecipeStep, TriagePolicy } from "@codeden/contracts";
 import { Bot, Filter, ListOrdered, MessageSquare } from "lucide-react";
+import { useRef } from "react";
 import { ModelPicker } from "@/components/composer/model-picker/model-picker";
 import { Switch } from "@/components/ui/switch";
 import { useSnapshotData } from "@/lib/queries";
@@ -144,14 +145,18 @@ export function ActionKindPicker({
   onChange: (a: AutomationAction) => void;
   disabled?: boolean;
 }) {
+  // The recipe's steps, kept while another kind is picked so a stray tap doesn't lose them.
+  const savedSteps = useRef<RecipeStep[] | null>(null);
   const switchTo = (type: AutomationAction["type"]) => {
     if (type === action.type) return;
+    if (action.type === "recipe") savedSteps.current = action.steps;
     const text = actionText(action);
     if (type === "start_session") onChange({ type, prompt: text });
     else if (type === "message_pm") onChange({ type, message: text });
     else if (type === "recipe") {
-      // Whatever was written becomes the first step of the recipe.
-      onChange({ type, steps: [{ id: "step-1", type: "start_session", prompt: text }] });
+      // Steps set aside earlier come back; otherwise what was written becomes the first step.
+      const steps = savedSteps.current ?? [{ id: "step-1", type: "start_session", prompt: text }];
+      onChange({ type, steps });
     } else onChange({ type, instructions: text || undefined });
   };
   return (

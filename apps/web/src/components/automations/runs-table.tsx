@@ -49,9 +49,10 @@ function RunRow({
     <div
       className={cn(
         "grid items-center gap-3 border-b border-border px-3.5 py-2 text-[13px] last:border-0",
-        showAutomation
-          ? "grid-cols-[100px_minmax(0,1fr)_90px_80px_92px]"
-          : "grid-cols-[80px_minmax(0,1fr)_auto] [&>[data-wide]]:hidden",
+        // The wide columns only fit from `sm` up; on a phone their facts move under the name.
+        "grid-cols-[80px_minmax(0,1fr)_auto] [&>[data-wide]]:hidden",
+        showAutomation &&
+          "sm:grid-cols-[100px_minmax(0,1fr)_90px_80px_92px] sm:[&>[data-wide]]:block",
       )}
       data-testid="run-row"
       data-status={run.status}
@@ -82,12 +83,12 @@ function RunRow({
             (run.progress?.text ?? (run.purpose === name ? run.workKey : run.purpose))
           )}
         </span>
-        {!showAutomation && (
-          <span className="block text-3xs text-muted-foreground/80">
-            {TRIGGERED_BY[run.triggeredBy]} · {ago(run.startedAt)}
-            {took && ` · ${took}`}
-          </span>
-        )}
+        <span
+          className={cn("block text-3xs text-muted-foreground/80", showAutomation && "sm:hidden")}
+        >
+          {TRIGGERED_BY[run.triggeredBy]} · {ago(run.startedAt)}
+          {took && ` · ${took}`}
+        </span>
       </span>
       <span data-wide className="text-2xs text-muted-foreground">
         {TRIGGERED_BY[run.triggeredBy]}

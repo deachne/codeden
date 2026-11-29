@@ -152,6 +152,11 @@ export function AutomationPage({
               docKey={`${a.id}:${savedAt}`}
               defaultWorkKey={`automation:${a.templateId ?? "name"}`}
             />
+            {!readOnly && problems.length > 0 && (
+              <p className="text-2xs text-muted-foreground" data-testid="draft-problems">
+                To save: {problems.join(" ")}
+              </p>
+            )}
           </div>
           <aside className="space-y-4">
             <ScheduleCard item={item} projectId={projectId} actions={actions} />
