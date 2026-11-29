@@ -7,6 +7,13 @@ import { createCloudStt } from "@/lib/voice/cloud-stt";
 import { stt as browserStt, type SpeechToText } from "@/lib/voice/engines";
 import { separator } from "@/lib/voice/segment-queue";
 
+/** The `key`/`code` values of the keys a modifier in a combo can be held with (lowercase). */
+const MODIFIER_KEYS: Record<string, string[]> = {
+  mod: ["meta", "control"],
+  alt: ["alt"],
+  shift: ["shift"],
+};
+
 /** `listening` while the microphone is on; `finishing` while the last text is still coming. */
 export type DictationPhase = "idle" | "listening" | "finishing";
 
@@ -124,6 +131,7 @@ export function useDictation({
       onLevel: (value) => level.set(value),
       onPending: setPending,
       onEnd: () => {
+        held.current = false;
         move("idle");
         setDraft("");
         setPending(0);
@@ -137,6 +145,7 @@ export function useDictation({
     });
   };
   const stop = () => {
+    held.current = false;
     if (phaseRef.current !== "listening") return;
     move(engine.finishesAfterStop ? "finishing" : "idle");
     engine.stop();
@@ -166,18 +175,31 @@ export function useDictation({
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      // Releasing the shortcut's main key ends the dictation it started; one started with the
-      // button or the dictate shortcut keeps going while that key is typed.
+      // Releasing the shortcut's main key or any of its modifiers ends the dictation it started
+      // (macOS sends no keyup for the main key once ⌘ is let go first); one started with the
+      // button or the dictate shortcut keeps going while those keys are typed.
       if (!pushToTalk || !held.current) return;
-      const key = pushToTalk.split("+").at(-1)?.toLowerCase();
-      if (key && (e.key.toLowerCase() === key || e.code.toLowerCase() === key))
-        handlers.current.stop();
+      const parts = pushToTalk.toLowerCase().split("+");
+      const keys = [parts.at(-1), ...parts.slice(0, -1).flatMap((m) => MODIFIER_KEYS[m] ?? [])];
+      const released = [e.key, e.code].map((k) => k.toLowerCase().replace(/(left|right)$/, ""));
+      if (keys.some((k) => k && released.includes(k))) handlers.current.stop();
+    };
+    // Focus leaving the window (or the tab hiding) drops the keyup for good: let go of the mic.
+    const releaseHeld = () => {
+      if (held.current) handlers.current.stop();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") releaseHeld();
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", releaseHeld);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", releaseHeld);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [combo, pushToTalk, engine.supported]);
 
