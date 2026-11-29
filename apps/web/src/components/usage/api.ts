@@ -137,9 +137,13 @@ export function useBudgets() {
   return useQuery({ queryKey: usageKeys.budgets, queryFn: () => api.budgets() });
 }
 
-export function useUsageSettings() {
+export function useUsageSettings(options?: { staleTime?: number }) {
   const api = useUsageApi();
-  return useQuery({ queryKey: usageKeys.settings, queryFn: () => api.settings() });
+  return useQuery({
+    queryKey: usageKeys.settings,
+    queryFn: () => api.settings(),
+    ...options,
+  });
 }
 
 /** Save usage settings and refresh everything priced or budgeted from them. */

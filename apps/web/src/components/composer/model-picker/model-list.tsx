@@ -2,6 +2,7 @@ import { Command as CommandPrimitive } from "cmdk";
 import { ArrowRight, Check, Eye, EyeOff, Search, Star, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { ProviderMark } from "@/components/common/bits";
+import type { PriceCue } from "@/components/usage/price-cue";
 import { cn } from "@/lib/utils";
 import type { Availability, ModelRow } from "./logic";
 
@@ -112,6 +113,7 @@ function Row({
   favorite,
   hidden,
   custom,
+  price,
   onPick,
   onToggleFavorite,
   onToggleHidden,
@@ -122,16 +124,18 @@ function Row({
   favorite: boolean;
   hidden: boolean;
   custom: boolean;
+  price: PriceCue | null;
   onPick: (row: ModelRow) => void;
   onToggleFavorite?: (row: ModelRow) => void;
   onToggleHidden?: (row: ModelRow) => void;
 }) {
   const { model, provider } = row;
+  const tip = model.description ? `${model.label}: ${model.description}` : model.label;
   return (
     <CommandPrimitive.Item
       value={row.key}
       onSelect={() => onPick(row)}
-      title={model.description ? `${model.label}: ${model.description}` : model.label}
+      title={price ? `${tip}. ${price.title}` : tip}
       data-checked={selected}
       data-hidden={hidden || undefined}
       className="group flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none select-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
@@ -159,6 +163,14 @@ function Row({
       <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
         {model.description}
       </span>
+      {price && (
+        <span
+          className="shrink-0 text-3xs text-muted-foreground tabular-nums"
+          data-testid="model-price"
+        >
+          {price.text}
+        </span>
+      )}
       {onToggleHidden && (
         <RowAction
           label={
@@ -218,6 +230,7 @@ export function ModelList({
   isFavorite,
   isHidden,
   isCustom,
+  priceFor,
   hiddenToggle,
   onPick,
   onToggleFavorite,
@@ -240,6 +253,8 @@ export function ModelList({
   isHidden?: (row: ModelRow) => boolean;
   /** A model id the user added, not one the provider lists. */
   isCustom?: (row: ModelRow) => boolean;
+  /** A model's price cue ("$3 / $15 per 1M"), or null while the prices load. */
+  priceFor?: (row: ModelRow) => PriceCue | null;
   /** A trailing row that reveals (or hides again) the tab's hidden models. */
   hiddenToggle?: { count: number; shown: boolean; onToggle: () => void };
   onPick: (row: ModelRow) => void;
@@ -308,6 +323,7 @@ export function ModelList({
               favorite={isFavorite?.(row) ?? false}
               hidden={isHidden?.(row) ?? false}
               custom={isCustom?.(row) ?? false}
+              price={priceFor?.(row) ?? null}
               onPick={onPick}
               onToggleFavorite={onToggleFavorite}
               onToggleHidden={onToggleHidden}
