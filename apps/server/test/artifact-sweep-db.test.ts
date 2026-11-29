@@ -1,14 +1,27 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Database, openDatabase } from "../src/db/client";
 import { projects, sessions } from "../src/db/schema";
 import { EventStore } from "../src/events/store";
 import { ArtifactService } from "../src/services/artifacts";
 import { sampleSession } from "./helpers";
 import { removeTree } from "./support/remove-tree";
+
+// Lets one test make `rmSync` fail, on every platform; it passes through otherwise.
+const failing = vi.hoisted(() => ({ path: "" }));
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    rmSync: ((path: string, options?: import("node:fs").RmOptions) => {
+      if (failing.path && String(path) === failing.path) throw new Error("EBUSY: resource busy");
+      return actual.rmSync(path, options);
+    }) as typeof actual.rmSync,
+  };
+});
 
 const DAY = 24 * 3600_000;
 const NOW = new Date("2026-06-15T12:00:00.000Z");
@@ -18,12 +31,21 @@ let dir: string;
 let database: Database;
 let store: EventStore;
 let svc: ArtifactService;
+let logged: string[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "codeden-artsweep-db-"));
   database = openDatabase(join(dir, "codeden.db"));
   store = new EventStore(database.db);
-  svc = new ArtifactService(database.db, store, join(dir, "artifacts"));
+  logged = [];
+  failing.path = "";
+  svc = new ArtifactService(
+    database.db,
+    store,
+    join(dir, "artifacts"),
+    join(dir, "generated"),
+    (m) => logged.push(m),
+  );
 });
 
 afterEach(async () => {
@@ -77,19 +99,15 @@ describe("ArtifactService.sweep with the real database", () => {
     expect(existsSync(folders.underNewProject)).toBe(true);
   });
 
-  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "keeps tidying when one folder can't be removed",
-    () => {
-      const stuck = addSession("a-stuck", ago(45));
-      const other = addSession("b-other", ago(45));
-      chmodSync(stuck, 0o500); // its file can't be unlinked
-      try {
-        expect(svc.sweep(NOW)).toEqual({ incoming: 0, archived: 1 });
-        expect(existsSync(join(stuck, "a.png"))).toBe(true);
-        expect(existsSync(other)).toBe(false);
-      } finally {
-        chmodSync(stuck, 0o700);
-      }
-    },
-  );
+  it("keeps tidying, and logs the folder, when one can't be removed", () => {
+    const stuck = addSession("a-stuck", ago(45));
+    const other = addSession("b-other", ago(45));
+    failing.path = stuck;
+    expect(svc.sweep(NOW)).toEqual({ incoming: 0, archived: 1 });
+    expect(existsSync(join(stuck, "a.png"))).toBe(true);
+    expect(existsSync(other)).toBe(false);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toContain(stuck);
+    expect(logged[0]).toContain("EBUSY");
+  });
 });
