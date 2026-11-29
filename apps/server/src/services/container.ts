@@ -241,7 +241,13 @@ export function createServices(opts: ServicesOptions): AppServices {
     projectsDir: opts.projectsDir ?? join(userHome, "codeden-projects"),
   });
   const sessionRepo = new SessionRepo(opts.db, opts.store);
-  const artifacts = new ArtifactService(opts.db, opts.store, opts.paths.artifacts);
+  const artifacts = new ArtifactService(
+    opts.db,
+    opts.store,
+    opts.paths.artifacts,
+    join(opts.paths.home, "generated"),
+    opts.log,
+  );
   const outbox = new Outbox(opts.db, opts.store);
   const mcpTokens = new McpTokenStore(opts.db);
   const questions = new QuestionBroker({

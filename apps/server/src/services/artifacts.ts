@@ -72,6 +72,10 @@ export class ArtifactService {
     private readonly db: Db,
     private readonly store: EventStore,
     private readonly dir: string,
+    /** `<home>/generated`: images made for sessions without a worktree, and the test button's. */
+    private readonly generatedDir?: string,
+    /** Where the sweep says which folders it had to leave behind. */
+    private readonly log?: (message: string) => void,
   ) {}
 
   save(input: SaveArtifactInput): Artifact {
@@ -105,9 +109,12 @@ export class ArtifactService {
   }
 
   /**
-   * Remove files nothing needs any more: `.incoming` temp files older than an hour, and the
-   * files of sessions archived (or whose project was archived) more than 30 days ago. The
-   * artifact rows stay, so history is kept; serving a removed file answers 404.
+   * Remove files nothing needs any more: `.incoming` temp files older than an hour, the files
+   * of sessions archived (or whose project was archived) more than 30 days ago, shared
+   * artifacts (no session) untouched for 30 days, and generated images (the test button's
+   * output and `remote-*` staging folders after an hour; the folders of archived or deleted
+   * sessions). The artifact rows stay, so history is kept; serving a removed file answers 404.
+   * A folder that can't be removed is logged and left for the next sweep.
    */
   sweep(now = new Date()): { incoming: number; archived: number } {
     const result = { incoming: 0, archived: 0 };
@@ -133,23 +140,74 @@ export class ArtifactService {
         .filter((p) => p.at && p.at < cutoff)
         .map((p) => p.id),
     );
-    const old = this.db
+    const all = this.db
       .select({ id: sessions.id, at: sessions.archivedAt, projectId: sessions.projectId })
       .from(sessions)
-      .all()
-      .filter((s) => (s.at && s.at < cutoff) || (s.projectId && archivedProjects.has(s.projectId)));
+      .all();
+    const old = all.filter(
+      (s) => (s.at && s.at < cutoff) || (s.projectId && archivedProjects.has(s.projectId)),
+    );
     for (const { id } of old) {
       if (!/^[\w-]+$/.test(id)) continue;
-      try {
-        const folder = join(this.dir, id);
-        if (safeList(folder).length === 0) continue;
-        rmSync(folder, { recursive: true, force: true });
-        result.archived++;
-      } catch {
-        // locked or odd folder: leave it for the next sweep and tidy the rest
+      const folder = join(this.dir, id);
+      if (safeList(folder).length === 0) continue;
+      if (this.remove(folder)) result.archived++;
+    }
+    this.sweepShared(now);
+    this.sweepGenerated(now, new Set(old.map((s) => s.id)), new Set(all.map((s) => s.id)));
+    return result;
+  }
+
+  /** Files of no session (`<artifacts>/shared`) that nothing has touched for 30 days. */
+  private sweepShared(now: Date): void {
+    const shared = join(this.dir, "shared");
+    for (const name of safeList(shared)) {
+      const entry = join(shared, name);
+      if (now.getTime() - newestMtime(entry) > ARCHIVED_RETENTION_MS) this.remove(entry);
+    }
+  }
+
+  /**
+   * `<home>/generated`: the test button's output (`test`) and `remote-*` staging folders go after
+   * an hour; the folder of a session archived long ago, or deleted and untouched for 30 days,
+   * goes whole.
+   */
+  private sweepGenerated(now: Date, archived: Set<string>, known: Set<string>): void {
+    const root = this.generatedDir;
+    if (!root) return;
+    const stale = (path: string, maxAge: number) => now.getTime() - newestMtime(path) > maxAge;
+    for (const name of safeList(root)) {
+      const folder = join(root, name);
+      if (name === "test") {
+        for (const file of safeList(folder)) {
+          const entry = join(folder, file);
+          if (stale(entry, INCOMING_MAX_AGE_MS)) this.remove(entry);
+        }
+        continue;
+      }
+      if (!/^[\w-]+$/.test(name)) continue;
+      if (archived.has(name) || (!known.has(name) && stale(folder, ARCHIVED_RETENTION_MS))) {
+        this.remove(folder);
+        continue;
+      }
+      for (const child of safeList(folder)) {
+        const entry = join(folder, child);
+        if (child.startsWith("remote-") && stale(entry, INCOMING_MAX_AGE_MS)) this.remove(entry);
       }
     }
-    return result;
+  }
+
+  /** Remove `path` and everything in it. False, and a log line, when it can't be removed. */
+  private remove(path: string): boolean {
+    try {
+      rmSync(path, { recursive: true, force: true });
+      return true;
+    } catch (error) {
+      // locked or odd folder: leave it for the next sweep and tidy the rest
+      const reason = error instanceof Error ? error.message : String(error);
+      this.log?.(`Artifact sweep left ${path} in place: ${reason}`);
+      return false;
+    }
   }
 
   /** Run `sweep` now and then hourly. */
@@ -371,6 +429,22 @@ export function sharedArtifactNotice(
 
 const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
 const comparable = (p: string) => (caseInsensitive ? p.toLowerCase() : p);
+
+/**
+ * The newest modification time (ms) of the files in `path` (or of `path` itself, a file or an
+ * empty folder); 0 when it is gone.
+ */
+function newestMtime(path: string): number {
+  try {
+    const stat = statSync(path);
+    if (!stat.isDirectory()) return stat.mtimeMs;
+    const names = safeList(path);
+    if (names.length === 0) return stat.mtimeMs;
+    return Math.max(...names.map((name) => newestMtime(join(path, name))));
+  } catch {
+    return 0;
+  }
+}
 
 function safeList(dir: string): string[] {
   try {
