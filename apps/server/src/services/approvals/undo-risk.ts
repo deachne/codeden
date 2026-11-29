@@ -110,7 +110,9 @@ const WRAPPER_VALUE_LONG: Record<string, Set<string>> = {
     "--other-user",
     "--close-from",
   ]),
-  env: new Set(["--unset", "--chdir", "--default-signal", "--ignore-signal", "--block-signal"]),
+  // GNU env's --default-signal, --ignore-signal and --block-signal take only an optional `=SIG`,
+  // never a separate word, so they must not swallow the command that follows.
+  env: new Set(["--unset", "--chdir"]),
 };
 
 /** Whether the wrapper flag `word` takes the following word as its value. */
@@ -248,7 +250,7 @@ function classify(cmd: SimpleCommand): Classified {
     }
     if (sub === "push" && gitArgs.some((a) => a === "--delete" || a === "-d"))
       return { kind: "delete" };
-    if (sub && READ_ONLY_GIT.has(sub) && args.length <= 2) return { kind: "read_only" };
+    if (sub && READ_ONLY_GIT.has(sub) && gitArgs.length <= 2) return { kind: "read_only" };
     if (sub === "reset" && gitArgs.includes("--hard")) {
       return { kind: "other", reason: "throws away all uncommitted edits in the project" };
     }
@@ -270,7 +272,7 @@ function classify(cmd: SimpleCommand): Classified {
         return { kind: "other", reason: "throws away unsaved edits to that file" };
       }
     }
-    return { kind: isLocalCommand(program, args) ? "local" : "other" };
+    return { kind: isLocalCommand(program, gitArgs) ? "local" : "other" };
   }
   if (READ_ONLY.has(program)) return { kind: "read_only" };
   return { kind: isLocalCommand(program, args) ? "local" : "other" };
