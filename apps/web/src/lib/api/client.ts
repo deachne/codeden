@@ -80,6 +80,7 @@ import type {
 } from "./feature-apis";
 import type { AuthApi, NetworkApi } from "./network-api";
 import type { PlanReviewApi } from "./plan-review-api";
+import type { PreviewApi } from "./preview-api";
 import type { QueueApi } from "./queue-api";
 import type { MentionCandidate, OpenTerminalOptions, TerminalChannel } from "./types";
 import type { UpdatesApi } from "./updates-api";
@@ -365,4 +366,6 @@ export interface CodeDenClient {
   // Orchestration (§8) and GitHub (§9).
   readonly orchestration: OrchestrationApi;
   readonly github: GithubApi;
+  /** The owner's "Try the app" buttons: start, check and stop a preview of a PR or branch. */
+  readonly preview: PreviewApi;
 }

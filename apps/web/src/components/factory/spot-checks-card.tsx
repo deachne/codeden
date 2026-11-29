@@ -2,6 +2,7 @@ import { type FactorySpotChecks, plainWordsParts, type SpotCheckEntry } from "@c
 import { Link } from "@tanstack/react-router";
 import { Check, Eye, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { PreviewControls } from "@/components/common/preview-controls";
 import { Markdown } from "@/components/thread/markdown";
 import { ago } from "@/lib/format";
 import { platform } from "@/lib/platform";
@@ -200,6 +201,9 @@ function PendingRow({
             itemId={entry.itemId}
             title={entry.title}
           />
+        )}
+        {entry.pr && (
+          <PreviewControls projectId={projectId} target={{ prNumber: entry.pr.number }} />
         )}
         <SpotCheckDecision projectId={projectId} itemId={entry.itemId} title={entry.title} />
       </div>

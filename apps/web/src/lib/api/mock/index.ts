@@ -8,6 +8,7 @@ import {
 import { providerAvailability } from "@/components/composer/model-picker/logic";
 import type { CodeDenClient } from "../client";
 import { ApiRequestError } from "../http";
+import { mockPreviewApi } from "../preview-api";
 import { startAmbient } from "./ambient";
 import { mockArchivedPage } from "./archived";
 import { mockAutomationsApi } from "./automations";
@@ -454,6 +455,7 @@ export function createMockClient(opts: MockClientOptions = {}): CodeDenClient {
     ...mockProjectApi(world),
     automations: mockAutomationsApi(world),
     factory: mockFactoryApi(world),
+    preview: mockPreviewApi(),
     planReviews: mockPlanReviewApi(world),
 
     async updateSettings(patch: SettingsPatch) {

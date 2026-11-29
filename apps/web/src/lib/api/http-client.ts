@@ -61,6 +61,7 @@ import {
 import { httpGithubApi, httpOrchestrationApi, httpSessionConflictApi } from "./http-orchestration";
 import { httpAuthApi, httpNetworkApi } from "./network-api";
 import { httpPlanReviewApi } from "./plan-review-api";
+import { httpPreviewApi } from "./preview-api";
 import { httpQueueApi } from "./queue-api";
 import { RealtimeSocket } from "./realtime-socket";
 import { openTerminalSocket } from "./terminal-channel";
@@ -287,6 +288,7 @@ export function createHttpClient(origin: string, opts: HttpClientOptions = {}): 
     voice: httpVoiceApi(http),
     orchestration: httpOrchestrationApi(http),
     github: httpGithubApi(http),
+    preview: httpPreviewApi(http),
   };
 }
 

@@ -1,6 +1,7 @@
 import type { FactoryItem } from "@codeden/contracts";
 import { Check, Eye, TriangleAlert } from "lucide-react";
 import { SectionLabel } from "@/components/common/bits";
+import { PreviewControls } from "@/components/common/preview-controls";
 import { ago } from "@/lib/format";
 import { platform } from "@/lib/platform";
 import { FileSpotCheckIssueButton, OpenPrButton, SpotCheckDecision } from "./spot-check-actions";
@@ -41,6 +42,9 @@ export function SpotCheckSection({ item, projectId }: { item: FactoryItem; proje
                   itemId={item.id}
                   title={item.title}
                 />
+              )}
+              {item.pr && (
+                <PreviewControls projectId={projectId} target={{ prNumber: item.pr.number }} />
               )}
               <SpotCheckDecision projectId={projectId} itemId={item.id} title={item.title} />
             </div>

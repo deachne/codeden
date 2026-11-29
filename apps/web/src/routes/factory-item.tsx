@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { SectionLabel } from "@/components/common/bits";
+import { PreviewControls } from "@/components/common/preview-controls";
 import { StatusDot } from "@/components/common/status-dot";
 import { FollowUps } from "@/components/factory/follow-ups";
 import { capText } from "@/components/factory/item-cost";
@@ -257,6 +258,9 @@ export function FactoryItemPage({ projectId, itemId }: { projectId: string; item
           <aside className="space-y-3 rounded-xl border border-border bg-card p-4 self-start">
             <ItemActions item={item} projectId={projectId} />
             {item.pr && <RunOwnerChecksButton projectId={projectId} target={{ itemId: item.id }} />}
+            {item.pr && item.pr.state !== "closed" && (
+              <PreviewControls projectId={projectId} target={{ prNumber: item.pr.number }} />
+            )}
             <Fact label="Source">
               {SOURCE_LABEL[item.source]}
               {item.area && ` · ${item.area.replace("_", " ")}`}

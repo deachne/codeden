@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, ExternalLink, GitMerge, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { PreviewControls } from "@/components/common/preview-controls";
 import { Markdown } from "@/components/thread/markdown";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -153,6 +154,9 @@ export function PrDetailsView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <MergeButton pr={pr} />
+          {pr.state !== "closed" && (
+            <PreviewControls projectId={pr.projectId} target={{ prNumber: pr.number }} size="sm" />
+          )}
           {pr.mergeable === "conflicting" && (
             <span className="text-2xs text-status-failed">Merge conflicts</span>
           )}
