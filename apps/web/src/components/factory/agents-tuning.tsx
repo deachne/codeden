@@ -13,7 +13,9 @@ import {
   providerOptionLabel,
   TOO_OLD,
 } from "@/components/composer/model-picker/logic";
+import { usePriceCues } from "@/components/usage/use-price-cues";
 import { useSetupStatus, useSnapshotData } from "@/lib/queries";
+import { ModelNote, type TrackRecordRole } from "./model-note";
 
 /** The agent knobs of the factory's tuning: who builds and who reviews, on which model. */
 export type AgentsDraft = Pick<
@@ -55,9 +57,12 @@ const SELECT =
 export function AgentsTuning({
   value,
   onChange,
+  projectId,
 }: {
   value: AgentsDraft;
   onChange: (next: AgentsDraft) => void;
+  /** With a project: each model also shows how it did on that project's work (30 days). */
+  projectId?: string;
 }) {
   const id = useId();
   return (
@@ -74,6 +79,8 @@ export function AgentsTuning({
         <AgentPicker
           id={`${id}-b`}
           label="Builder"
+          projectId={projectId}
+          trackRecord="builders"
           provider={value.builderProvider}
           model={value.builderModel}
           effort={value.builderEffort}
@@ -86,6 +93,8 @@ export function AgentsTuning({
         <AgentPicker
           id={`${id}-d`}
           label="Docs builder"
+          projectId={projectId}
+          trackRecord="builders"
           provider={value.docsBuilderProvider ?? ""}
           model={value.docsBuilderModel}
           effort={value.docsBuilderEffort}
@@ -106,6 +115,8 @@ export function AgentsTuning({
         <AgentPicker
           id={`${id}-r`}
           label="Reviewer"
+          projectId={projectId}
+          trackRecord="reviewers"
           provider={value.reviewerProvider}
           model={value.reviewerModel}
           autoLabel="Automatic (a different provider from the builder)"
@@ -154,6 +165,8 @@ export function AgentPicker({
   autoLabel,
   hint,
   meanwhile,
+  projectId,
+  trackRecord,
   onChange,
 }: {
   id: string;
@@ -170,6 +183,9 @@ export function AgentPicker({
   hint?: string;
   /** What happens while the chosen provider can't run, e.g. "reviews wait". */
   meanwhile: string;
+  /** With `trackRecord`: the model's 30-day track record on this project's work, beside its price. */
+  projectId?: string;
+  trackRecord?: TrackRecordRole;
   onChange: (provider: string, model: string | null) => void;
 }) {
   const providers = useSnapshotData((s) => s.runner.providers, []);
@@ -193,6 +209,8 @@ export function AgentPicker({
         label={`${label} model`}
         provider={providers.find((p) => p.id === provider)}
         value={model}
+        projectId={projectId}
+        trackRecord={trackRecord}
         onChange={(next) => onChange(provider, next)}
       />
       {onEffortChange && (
@@ -277,18 +295,41 @@ function ModelSelect({
   label,
   provider,
   value,
+  projectId,
+  trackRecord,
   onChange,
 }: {
   id: string;
   label: string;
   provider: ProviderInfo | undefined;
   value: string | null;
+  projectId?: string;
+  trackRecord?: TrackRecordRole;
   onChange: (model: string | null) => void;
 }) {
+  const priceCue = usePriceCues();
   const models = provider?.models ?? [];
   const known = value === null || models.some((m) => m.id === value);
+  // Price beside each model, so the choices can be compared without leaving the list.
+  const optionLabel = (m: ProviderInfo["models"][number]) => {
+    const cue = provider ? priceCue(provider.id, m.resolvedId ?? m.id) : null;
+    return cue ? `${m.label} · ${cue.text}` : m.label;
+  };
   return (
-    <Field label={label} htmlFor={id}>
+    <Field
+      label={label}
+      htmlFor={id}
+      help={
+        provider && (
+          <ModelNote
+            provider={provider}
+            model={value}
+            projectId={projectId}
+            trackRecord={trackRecord}
+          />
+        )
+      }
+    >
       <select
         id={id}
         className={SELECT}
@@ -299,7 +340,7 @@ function ModelSelect({
         <option value="">{provider ? "Provider default" : "Choose a provider first"}</option>
         {models.map((m) => (
           <option key={m.id} value={m.id}>
-            {m.label}
+            {optionLabel(m)}
           </option>
         ))}
         {!known && value && <option value={value}>{value}</option>}

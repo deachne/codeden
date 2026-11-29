@@ -74,8 +74,11 @@ export function costPerMerge(row: FactoryScorecardRow): string {
 export function costPerMergeTitle(row: FactoryScorecardRow): string {
   const kind = row.apiEquivalent ? "API-equivalent cost per merge" : "Cost per merge";
   const estimated = row.estimatedUsd > 0 ? " (estimated from list prices)" : "";
+  // Nothing could be priced: say so rather than "$0.00", as the cell does.
+  const unpriced = row.costUsd === 0 && row.unpricedTurns > 0;
+  const spend = unpriced ? "Not priced" : money(row.costUsd, row.estimatedUsd > 0);
   return [
-    `${kind}, failures included${estimated}: ${money(row.costUsd, row.estimatedUsd > 0)} over ${row.finished} item${row.finished === 1 ? "" : "s"}`,
+    `${kind}, failures included${estimated}: ${spend} over ${row.finished} item${row.finished === 1 ? "" : "s"}`,
     row.unpricedTurns > 0 ? `${row.unpricedTurns} turns not priced` : null,
   ]
     .filter(Boolean)

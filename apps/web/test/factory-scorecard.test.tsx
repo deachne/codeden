@@ -85,6 +85,14 @@ describe("the scorecard's figures (#361)", () => {
     const unpriced = row({ costUsd: 0, costPerMergeUsd: 0, estimatedUsd: 0, unpricedTurns: 5 });
     expect(costPerMerge(unpriced)).toBe("Not priced");
     expect(costPerMergeTitle(unpriced)).toMatch(/· 5 turns not priced$/);
+    // The tooltip says "Not priced" too, never "$0.00" (#247); a priced row keeps its figure.
+    expect(costPerMergeTitle(unpriced)).toBe(
+      "API-equivalent cost per merge, failures included: Not priced over 4 items · 5 turns not priced",
+    );
+    expect(costPerMergeTitle(unpriced)).not.toContain("$0.00");
+    expect(costPerMergeTitle(row({ costUsd: 0, estimatedUsd: 0, unpricedTurns: 0 }))).toContain(
+      "$0.00 over 4 items",
+    );
   });
 
   it("shows the merges people spot-checked and the problems they found (#380)", () => {

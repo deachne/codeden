@@ -200,6 +200,7 @@ export function AutonomyDialog({
               tuning={tuning ?? undefined}
               onTuningChange={setTuning}
               githubLogin={status.data?.githubLogin ?? null}
+              projectId={project.id}
               dark={mode === "dark_factory"}
             />
           </div>

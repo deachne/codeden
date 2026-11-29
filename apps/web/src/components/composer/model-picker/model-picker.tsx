@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePriceCues } from "@/components/usage/use-price-cues";
 import { useSetupStatus } from "@/lib/queries";
 import { matchesCombo, shortcut } from "@/lib/shortcuts";
 import { isCustom, withCustomModels } from "./custom";
@@ -121,6 +122,7 @@ export function ModelPicker({
   // The project's own lists where they differ (#643); the user's custom ids join them (§13).
   const { providers: listed, warnings } = useProjectProviders(projectId, given);
   const { custom } = useCustomModels();
+  const priceCue = usePriceCues();
   const providers = withCustomModels(listed, custom);
   const tabs = providerTabs(providers, checks, lockedProvider, {
     favorites: true,
@@ -339,6 +341,9 @@ export function ModelPicker({
                   }
                   isFavorite={(row) => starred.has(row.key)}
                   isHidden={(row) => isHidden(hidden, row.provider.id, row.model.id)}
+                  priceFor={(row) =>
+                    priceCue(row.provider.id, row.model.resolvedId ?? row.model.id)
+                  }
                   isCustom={(row) =>
                     isCustom(
                       custom,

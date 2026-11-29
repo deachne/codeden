@@ -1,6 +1,7 @@
 import type {
   BuilderScore,
   BuilderScoreRow,
+  ModelPrice,
   ScorecardDays,
   UsageDimension,
   UsageQuery,
@@ -242,6 +243,23 @@ function mockBuilderScore(days: ScorecardDays): BuilderScore {
 
 let settings: UsageSettings = { prices: [], budgets: [], rateLimitWarnPercent: 85, timezone: null };
 
+/** A few list prices, so the pickers' price cues show in the mock client. */
+const price = (provider: string, model: string, input: number, output: number): ModelPrice => ({
+  provider,
+  model,
+  inputPerMTok: input,
+  outputPerMTok: output,
+  cacheReadPerMTok: input / 10,
+  cacheWritePerMTok: input * 1.25,
+  asOf: "2026-05-01",
+});
+const BUNDLED_PRICES: ModelPrice[] = [
+  price("claude", "claude-opus-5-5", 5, 25),
+  price("claude", "claude-sonnet-5-5", 3, 15),
+  price("claude", "claude-haiku-5-5", 1, 5),
+  price("codex", "gpt-6.1-sol", 2, 10),
+];
+
 export const mockUsageApi: UsageApi = {
   report: async (q) => mockReport(q),
   builders: async (days) => mockBuilderScore(days),
@@ -324,10 +342,10 @@ export const mockUsageApi: UsageApi = {
     billing: { claude: "subscription" },
   }),
   budgets: async () => ({ budgets: [] }),
-  settings: async () => ({ settings, bundledPrices: [] }),
+  settings: async () => ({ settings, bundledPrices: BUNDLED_PRICES }),
   saveSettings: async (next) => {
     settings = next;
-    return { settings, bundledPrices: [] };
+    return { settings, bundledPrices: BUNDLED_PRICES };
   },
   csvUrl: () => "data:text/csv,timestamp",
 };

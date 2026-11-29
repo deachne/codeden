@@ -122,6 +122,7 @@ export function LimitsEditor({
   tuning,
   onTuningChange,
   githubLogin,
+  projectId,
   dark = false,
 }: {
   limits: FactoryLimits;
@@ -130,6 +131,8 @@ export function LimitsEditor({
   onTuningChange?: (t: TuningDraft) => void;
   /** The account CodeDen uses on GitHub (always trusted), when known. */
   githubLogin?: string | null;
+  /** The project being tuned: its agents' model choices show their 30-day track record. */
+  projectId?: string;
   /** Show the dark factory's scout limits. */
   dark?: boolean;
 }) {
@@ -589,7 +592,11 @@ export function LimitsEditor({
         </div>
       )}
       {tuning && onTuningChange && (
-        <AgentsTuning value={tuning} onChange={(a) => onTuningChange({ ...tuning, ...a })} />
+        <AgentsTuning
+          value={tuning}
+          projectId={projectId}
+          onChange={(a) => onTuningChange({ ...tuning, ...a })}
+        />
       )}
     </div>
   );
