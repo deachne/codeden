@@ -33,6 +33,27 @@ describe("price cues in the model picker", () => {
     expect(cues.some((c) => c.textContent === "Not priced")).toBe(true);
     expect(picker.textContent).not.toContain("$0.00");
   });
+
+  it("lets the model name shrink so the price cue and row buttons stay on a phone (#253)", async () => {
+    renderWithClient(
+      <ModelPicker
+        providers={providers}
+        value={{ provider: "codex", model: "gpt-6.1-sol", effort: null }}
+        onChange={vi.fn()}
+      />,
+      createMockClient(),
+      { withRouter: true },
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^Provider and model/ }));
+    const picker = await screen.findByTestId("model-picker");
+    const option = (await within(picker).findAllByRole("option", { name: /gpt-6\.1-sol/ }))[0];
+    // `truncate` only fires when the flex item can shrink, so the label can't be `shrink-0`.
+    const label = Array.from(option?.querySelectorAll("span") ?? []).find((s) =>
+      s.classList.contains("truncate"),
+    );
+    expect(label?.textContent).toContain("gpt-6.1-sol");
+    expect(label?.classList.contains("shrink-0")).toBe(false);
+  });
 });
 
 const draft: AgentsDraft = {
@@ -125,11 +146,17 @@ describe("a model's track record is its own", () => {
     expect(screen.getAllByTestId("model-note-record")[0]?.textContent).toBe(FEW);
   });
 
-  it("shows the provider-default record, and no price, when no model is chosen", async () => {
+  it("shows the provider-default record when no model is chosen", async () => {
     renderTuning(card, "p-app", { ...draft, builderModel: null, reviewerProvider: "auto" });
     const record = await screen.findByTestId("model-note-record");
     expect(record.textContent).toMatch(/^Last 30 days: 10 finished/);
-    expect(screen.queryByTestId("model-note-price")).toBeNull();
+  });
+
+  it("shows the list price of the provider's default model when no model is chosen (#253)", async () => {
+    renderTuning(card, "p-app", { ...draft, builderModel: null, reviewerProvider: "auto" });
+    // codex's default model is gpt-6.1-sol, priced at $2 / $10 per 1M.
+    const price = await screen.findByTestId("model-note-price");
+    expect(price.textContent).toBe("List price: $2 / $10 per 1M");
   });
 });
 

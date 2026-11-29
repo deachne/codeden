@@ -141,7 +141,7 @@ function Row({
       className="group flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] outline-none select-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
     >
       <ProviderMark provider={provider.id} className={cn(hidden && "opacity-50")} />
-      <span className={cn("shrink-0 truncate", hidden && "text-muted-foreground")}>
+      <span className={cn("min-w-0 truncate", hidden && "text-muted-foreground")}>
         {model.label}
         <span className="sr-only">, {provider.displayName}</span>
       </span>

@@ -68,7 +68,13 @@ export function ModelNote({
   );
   // Aliases ("opus") are priced and matched by the full id they run, when the provider says it.
   const resolved = provider.models.find((m) => m.id === model)?.resolvedId;
-  const price = priceCue(provider.id, resolved ?? model);
+  // With no model chosen the provider runs its default one: price that model, though the track
+  // record below still matches `null` (the default row) and never the default model's own row.
+  const defaultModel = model === null ? provider.models.find((m) => m.isDefault) : undefined;
+  const price = priceCue(
+    provider.id,
+    model === null ? (defaultModel?.resolvedId ?? defaultModel?.id ?? null) : (resolved ?? model),
+  );
   const record =
     trackRecord && scorecard.data
       ? trackRecordText(
