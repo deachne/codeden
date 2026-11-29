@@ -77,3 +77,27 @@ describe("undo risk misclassifications (#254)", () => {
     expect(result.reason).toBeUndefined();
   });
 });
+
+// Issue #259: stripped git args reach the read-only and local checks; env signal flags take no separate value
+describe("undo risk git global options and env signal flags (#259)", () => {
+  it("'git -C commit push' pushes to a remote, so it is not local", () => {
+    const result = undoRisk(approval("git -C commit push"), { inWorktree: true });
+    expect(result.undoable).toBe(false);
+  });
+
+  it("'git -C repo status' is read-only", () => {
+    const result = undoRisk(approval("git -C repo status"), { inWorktree: true });
+    expect(result.deletes).toBe(false);
+    expect(result.undoable).toBe(true);
+  });
+
+  it.each([
+    "env --default-signal rm -rf dir",
+    "env --ignore-signal rm -rf dir",
+    "env --block-signal rm -rf dir",
+  ])("'%s' still sees the deletion", (command) => {
+    const result = undoRisk(approval(command), { inWorktree: true });
+    expect(result.deletes).toBe(true);
+    expect(result.undoable).toBe(false);
+  });
+});
