@@ -276,6 +276,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   // A folder may have gained a git checkout or a GitHub remote while CodeDen was away.
   services.redetector.start();
   services.usage.start();
+  // Before the automations, the factory and the retry service, which ask it about a usage limit.
+  services.workerLimitSwitch.start();
   services.automations.start();
   services.factory.start();
   services.worktreeCleanup.start();
@@ -287,7 +289,6 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   services.prFeedback.start();
   services.planReviews.start();
   services.autoRetry.start();
-  services.workerLimitSwitch.start();
   services.checksLoop.start();
   // Settles failed runs whose work moved on, including those left from before a restart.
   services.inboxSettler.start();

@@ -44,6 +44,11 @@ export interface WorkerLimitSwitchDeps {
   keepsOwnRules?: (session: Session) => boolean;
   /** The work moved to a new session: a factory item or an automation run follows it. */
   moved?: (from: Session, to: Session) => void;
+  /**
+   * The switch let go of a session without moving its work: whoever held back for it
+   * (`isSwitching`) looks at the session again, as no event of it may come.
+   */
+  kept?: (session: Session) => void;
   /** The user's IANA timezone, for the reset time in the notice. */
   timezone: () => string;
   now?: () => number;
@@ -162,7 +167,13 @@ export class WorkerLimitSwitch {
     } finally {
       this.deciding.delete(session.id);
     }
-    if (!moved) this.deps.retries.evaluate(session.id);
+    if (moved) return;
+    this.deps.retries.evaluate(session.id);
+    try {
+      this.deps.kept?.(session);
+    } catch (error) {
+      this.deps.log?.(`worker switch: ${errorMessage(error)}`);
+    }
   }
 
   /** Whether the work moved to a new session. */
@@ -208,6 +219,11 @@ export class WorkerLimitSwitch {
       this.pending.set(next.id, { data, message });
       this.notice(session.id, at, data, message);
       this.deps.inbox.put(this.inboxItem(session, next, message));
+    } catch (error) {
+      this.deps.log?.(`worker switch: ${errorMessage(error)}`);
+    }
+    // The work is the new session's even when the bookkeeping above failed: its item follows.
+    try {
       this.deps.moved?.(session, next);
     } catch (error) {
       this.deps.log?.(`worker switch: ${errorMessage(error)}`);

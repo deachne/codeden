@@ -488,6 +488,7 @@ export function createServices(opts: ServicesOptions): AppServices {
       factory.builderMoved(from, to);
       automations.sessionMoved(from, to);
     },
+    kept: (session) => automations.sessionKept(session.id),
     timezone: () => usage.timezone(),
     log: opts.log,
   });
