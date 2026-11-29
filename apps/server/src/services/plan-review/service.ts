@@ -175,6 +175,8 @@ export class PlanReviewService {
     this.starting.add(id);
     try {
       for (const [n, pick] of picks.entries()) {
+        // The owner may have cancelled while an earlier reviewer was starting.
+        if (this.deps.store.get(id)?.status === "cancelled") break;
         try {
           const started = await this.deps.sessions.start(
             StartSessionRequest.parse({
@@ -195,6 +197,11 @@ export class PlanReviewService {
           // is accepted) while the next ones are still starting. Read the record afresh: an
           // earlier reviewer may have handed in its report meanwhile.
           const base = this.deps.store.get(id) ?? draft;
+          if (base.status !== "reviewing") {
+            // Cancelled meanwhile: this session isn't in the review, so stop it here.
+            await this.deps.sessions.stop(sessionOf(started)).catch(() => undefined);
+            break;
+          }
           saved = this.deps.store.save({
             ...base,
             reviewers: [

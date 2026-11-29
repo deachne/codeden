@@ -10,7 +10,7 @@ import {
   type StartSessionRequest,
   type StartSessionResponse,
 } from "@codeden/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Database, openDatabase } from "../src/db/client";
 import { EventStore } from "../src/events/store";
 import type { AnyServerTool } from "../src/mcp/define";
@@ -116,7 +116,7 @@ interface Env {
   replies: Map<string, string>;
   planner: Session;
   /** Runs inside the fake's `start`, before it returns the new session. */
-  hooks: { onStart?: (n: number) => void };
+  hooks: { onStart?: (n: number) => void | Promise<void> };
 }
 
 async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<Env> {
@@ -160,7 +160,7 @@ async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<
     sessions: {
       start: async (req: StartSessionRequest): Promise<StartSessionResponse> => {
         starts.push(req);
-        hooks.onStart?.(starts.length);
+        await hooks.onStart?.(starts.length);
         const id = `s-rev-${++n}`;
         sessions.set(id, {
           id,
@@ -392,7 +392,12 @@ describe("tool lists at session start (#240)", () => {
       }),
     ).toBe(true);
     // The handler still refuses until a review is waiting for the table.
-    expect(() => env.service.submitOpinions("s-planner", [ROW])).toThrow();
+    expect(() =>
+      submitPlanOpinions.handler({ rows: [ROW] }, {
+        services: servicesOf(env),
+        sessionId: "s-planner",
+      } as never),
+    ).toThrow("Only the Planner of a plan review can settle its table");
   });
 
   it("doesn't list the plan tools to an agent started by someone other than the owner", async () => {
@@ -402,9 +407,17 @@ describe("tool lists at session start (#240)", () => {
       id: "s-pm",
       startedBy: { kind: "agent" },
     } as unknown as Session);
-    const ctx = { projectId: env.project.id, sessionId: "s-pm" };
-    expect(submitPlanOpinions.isAvailable?.(servicesOf(env), ctx)).toBe(false);
-    expect(submitPlanReview.isAvailable?.(servicesOf(env), ctx)).toBe(false);
+    env.sessions.set("s-rev-pm", {
+      id: "s-rev-pm",
+      projectId: env.project.id,
+      role: "agent",
+      workKey: `${PLAN_REVIEW_WORK_KEY_PREFIX}abc:1`,
+      startedBy: { kind: "agent" },
+    } as unknown as Session);
+    const at = (tool: typeof submitPlanReview | typeof submitPlanOpinions, sessionId: string) =>
+      tool.isAvailable?.(servicesOf(env), { projectId: env.project.id, sessionId });
+    expect(at(submitPlanOpinions, "s-pm")).toBe(false);
+    expect(at(submitPlanReview, "s-rev-pm")).toBe(false);
   });
 
   it("lists submit_plan_review to a reviewer session not yet saved in a review", async () => {
@@ -434,21 +447,56 @@ describe("begin records reviewers as they start (#240)", () => {
     expect(known).toEqual([true]);
   });
 
-  it("settles when a reviewer finished while the others were starting", async () => {
+  it("settles on its own when every started reviewer finished while the others were starting", async () => {
     const env = await setup();
     env.hooks.onStart = (n) => {
-      if (n === 2) finish(env, "s-rev-1");
+      if (n !== 2) return;
+      finish(env, "s-rev-1");
+      throw new Error("no CLI"); // the second reviewer never starts
     };
     const review = await env.service.begin(env.project.id, {
       reviewers: ["codex", "gemini"],
       capUsd: 3,
     });
-    // Not settled while the second was starting: that one is still at work.
-    expect(review.status).toBe("reviewing");
+    expect(review.reviewers).toHaveLength(1);
+    // No refresh and no event: `begin` itself has to pick the finished reviewer up.
+    await vi.waitFor(() => expect(env.service.latest(env.project.id)?.status).toBe("settling"));
+    await vi.waitFor(() => expect(env.sent).toHaveLength(1));
+  });
+
+  it("doesn't settle early when a reviewer finishes while the next one is starting", async () => {
+    const env = await setup();
+    env.hooks.onStart = (n) => {
+      if (n !== 2) return;
+      finish(env, "s-rev-1");
+      void env.service.refresh(); // what an event for the first reviewer would trigger
+    };
+    await env.service.begin(env.project.id, { reviewers: ["codex", "gemini"], capUsd: 3 });
+    await env.service.refresh();
+    expect(env.service.latest(env.project.id)?.status).toBe("reviewing");
+    expect(env.sent).toHaveLength(0);
     finish(env, "s-rev-2");
     await env.service.refresh();
     expect(env.service.latest(env.project.id)?.status).toBe("settling");
-    expect(env.sent).toHaveLength(1);
+  });
+
+  it("stops a reviewer that started after the owner cancelled, and starts no more", async () => {
+    const env = await setup();
+    env.hooks.onStart = async (n) => {
+      if (n === 2) await env.service.cancel(env.project.id);
+    };
+    const review = await env.service.begin(env.project.id, {
+      reviewers: ["codex", "gemini", "cursor"],
+      capUsd: 3,
+    });
+    expect(env.starts.map((s) => s.provider)).toEqual(["codex", "gemini"]);
+    expect(env.stopped).toContain("s-rev-1");
+    expect(env.stopped).toContain("s-rev-2");
+    expect(review.status).toBe("cancelled");
+    expect(env.service.latest(env.project.id)?.status).toBe("cancelled");
+    expect(env.service.latest(env.project.id)?.reviewers.map((r) => r.sessionId)).toEqual([
+      "s-rev-1",
+    ]);
   });
 
   it("leaves no review behind when no reviewer could start", async () => {
