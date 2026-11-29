@@ -214,8 +214,8 @@ describe("push-to-talk", () => {
     expect(engine.start).toHaveBeenCalledTimes(1);
 
     act(() => handlers?.onText({ final: "the flaky test", draft: "" }));
-    // Letting go of a modifier first keeps listening; only the main key ends it.
-    fireEvent.keyUp(window, { key: "Shift", code: "ShiftLeft", ctrlKey: true, metaKey: true });
+    // Letting go of a key that isn't part of the shortcut keeps listening.
+    fireEvent.keyUp(window, { key: "a", code: "KeyA", ctrlKey: true, metaKey: true });
     expect(engine.stop).not.toHaveBeenCalled();
     expect(mic().getAttribute("aria-pressed")).toBe("true");
     fireEvent.keyUp(window, { key: " ", code: "Space", ctrlKey: true, metaKey: true });
@@ -223,6 +223,71 @@ describe("push-to-talk", () => {
     expect(mic().getAttribute("aria-pressed")).toBe("false");
     expect(textbox().value).toBe("Fix the flaky test");
     expect(getDraft(useComposerStore.getState(), KEY).text).toBe("Fix the flaky test");
+  });
+
+  const idleEngine = (): SpeechToText => ({
+    supported: true,
+    live: "interim",
+    finishesAfterStop: false,
+    start: vi.fn(),
+    stop: vi.fn(),
+  });
+
+  it("stops when any modifier of the shortcut is released first", async () => {
+    const engine = idleEngine();
+    renderComposer(engine, withPushToTalk(COMBO));
+    await screen.findByRole("button", { name: /· hold Ctrl Shift Space$/ });
+
+    fireEvent.keyDown(window, held);
+    fireEvent.keyUp(window, { key: "Shift", code: "ShiftLeft", ctrlKey: true, metaKey: true });
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when only the ⌘ key is released (macOS never sends keyup for the main key)", async () => {
+    const engine = idleEngine();
+    renderComposer(engine, withPushToTalk("mod+space"));
+    await screen.findByRole("button", { name: /· hold / });
+
+    fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, metaKey: true });
+    expect(engine.start).toHaveBeenCalledTimes(1);
+    // Only Meta's keyup arrives; Space's was swallowed by the browser.
+    fireEvent.keyUp(window, { key: "Meta", code: "MetaLeft" });
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+    expect(mic().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("stops when the window loses focus or is hidden while held", async () => {
+    const engine = idleEngine();
+    renderComposer(engine, withPushToTalk("mod+space"));
+    await screen.findByRole("button", { name: /· hold / });
+
+    fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, metaKey: true });
+    fireEvent.blur(window);
+    expect(engine.stop).toHaveBeenCalledTimes(1);
+    expect(mic().getAttribute("aria-pressed")).toBe("false");
+
+    // Same for a hidden tab, on a second hold.
+    fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, metaKey: true });
+    expect(engine.start).toHaveBeenCalledTimes(2);
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    try {
+      fireEvent(document, new Event("visibilitychange"));
+    } finally {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    }
+    expect(engine.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a dictation started with the button alone when the window blurs", async () => {
+    const engine = idleEngine();
+    renderComposer(engine, withPushToTalk("mod+space"));
+    await screen.findByRole("button", { name: /· hold / });
+
+    fireEvent.click(mic());
+    fireEvent.blur(window);
+    fireEvent.keyUp(window, { key: "Meta", code: "MetaLeft" });
+    expect(engine.stop).not.toHaveBeenCalled();
+    expect(mic().getAttribute("aria-pressed")).toBe("true");
   });
 
   it("leaves a key without a modifier to typing in the composer", async () => {
