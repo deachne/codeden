@@ -1,10 +1,30 @@
-import { SubmitPlanOpinionsInput, SubmitPlanReviewInput } from "@codeden/contracts";
+import {
+  PLAN_REVIEW_WORK_KEY_PREFIX,
+  SubmitPlanOpinionsInput,
+  SubmitPlanReviewInput,
+} from "@codeden/contracts";
+import type { AppServices } from "../../services/container";
 import { defineTool, ToolError } from "../define";
 import { asTool, forSession } from "./factory/shared";
+import { plannerSession } from "./planner";
+
+/**
+ * Provider CLIs read `tools/list` once, when a session starts, so these tools are listed by the
+ * shape of the session (a user-started Planner, a plan reviewer) and not by the review's live
+ * state, which doesn't exist yet at that moment. The handlers keep the strict live checks.
+ */
+function isPlanReviewerSession(services: AppServices, sessionId: string): boolean {
+  const session = services.sessionRepo.find(sessionId)?.session;
+  return (
+    session?.role === "agent" &&
+    session.startedBy.kind === "user" &&
+    session.workKey?.startsWith(PLAN_REVIEW_WORK_KEY_PREFIX) === true
+  );
+}
 
 /**
  * `submit_plan_review`: a reviewer of a plan (§8.5, second opinions) hands over its findings.
- * Listed only to a reviewer session of a review that is still gathering reports.
+ * Listed to plan-reviewer sessions; the handler accepts it only while the review gathers reports.
  */
 export const submitPlanReview = defineTool({
   name: "submit_plan_review",
@@ -13,7 +33,7 @@ export const submitPlanReview = defineTool({
   roles: ["agent"],
   scope: "session",
   alwaysLoad: true,
-  isAvailable: forSession((services, id) => services.planReviews.isReviewer(id)),
+  isAvailable: forSession(isPlanReviewerSession),
   input: SubmitPlanReviewInput,
   handler: (input, { services, sessionId }) => {
     if (!services.planReviews.isReviewer(sessionId))
@@ -27,7 +47,8 @@ export const submitPlanReview = defineTool({
 
 /**
  * `submit_plan_opinions`: the Planner settles the reviewers' points into the table the owner
- * accepts or rejects row by row. Listed only to the Planner of a review waiting for its table.
+ * accepts or rejects row by row. Listed to the Planner; the handler accepts it only once a review
+ * waits for its table.
  */
 export const submitPlanOpinions = defineTool({
   name: "submit_plan_opinions",
@@ -36,7 +57,7 @@ export const submitPlanOpinions = defineTool({
   roles: ["agent"],
   scope: "session",
   alwaysLoad: true,
-  isAvailable: forSession((services, id) => services.planReviews.isSettler(id)),
+  isAvailable: forSession((services, id) => plannerSession(services, id) !== undefined),
   input: SubmitPlanOpinionsInput,
   handler: (input, { services, sessionId }) => {
     if (!services.planReviews.isSettler(sessionId))
