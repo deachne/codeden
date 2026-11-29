@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useClient } from "@/lib/api";
+import { useLayoutStore } from "@/stores/layout";
 
 /**
  * "Try the app": start the project's app from a pull request or a branch so the owner can use it
@@ -36,8 +37,11 @@ export function PreviewControls({
 }) {
   const client = useClient();
   const queryClient = useQueryClient();
-  const [notSetUp, setNotSetUp] = useState(false);
   const key = previewKey(projectId, target);
+  // The "not set up" notice belongs to one target: switching to another never shows a stale one.
+  const targetId = key.join("|");
+  const [notSetUpFor, setNotSetUpFor] = useState<string | null>(null);
+  const notSetUp = notSetUpFor === targetId;
   const refresh = () => queryClient.invalidateQueries({ queryKey: key });
   const status = useQuery({
     queryKey: key,
@@ -48,10 +52,10 @@ export function PreviewControls({
     mutationFn: () => client.preview.start(projectId, target),
     onSuccess: (res) => {
       if (res.status === "no_dev_server") {
-        setNotSetUp(true);
+        setNotSetUpFor(targetId);
         return;
       }
-      setNotSetUp(false);
+      setNotSetUpFor(null);
       toast.success(
         res.status === "reused" ? "The preview is already running" : "Starting the app…",
         { description: "Open preview shows it as soon as it is up." },
@@ -77,6 +81,7 @@ export function PreviewControls({
             <Link
               to="/sessions/$sessionId"
               params={{ sessionId: running.sessionId }}
+              onClick={() => useLayoutStore.getState().openRightTab("browser")}
               title="Shows the running app. Works from your phone too."
             >
               <ExternalLink /> Open preview

@@ -138,7 +138,7 @@ async function startOnce(
       baseRef: project.kind === "github" ? `origin/${branch}` : branch,
       ...(project.kind === "github" ? { fetch: true } : {}),
     },
-    input: { text: previewPrompt(branch, dev), from: "pm" },
+    input: { text: previewPrompt(branch, dev), from: by.sessionId ? "pm" : "codeden" },
     conflict: { resolution: "wait" },
   } as StartSessionRequest);
   if (res.status === "started" || res.status === "queued") return reached("started", res.sessionId);
