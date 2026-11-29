@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 /**
- * App previews for the owner (the PM's `start_preview` and `stop_preview` tools): the project's
- * app started from a branch so the owner can try it with a link instead of Terminal commands.
+ * App previews for the owner (the PM's `start_preview` and `stop_preview` tools, and the
+ * "Try the app" buttons through `/api/projects/:id/preview`): the project's app started from a
+ * branch so the owner can try it with a link instead of Terminal commands.
  */
 
 /** Work key prefix of a preview session; the rest is the branch name. */
@@ -56,8 +57,33 @@ export const StopPreviewResult = z.object({
 });
 export type StopPreviewResult = z.infer<typeof StopPreviewResult>;
 
+/** Result of the status check behind the owner's "Try the app" buttons (`GET .../preview`). */
+export const PreviewStatusResult = z.discriminatedUnion("status", [
+  z.object({
+    /** A preview of the branch is up. */
+    status: z.literal("running"),
+    /** The preview session, where the app shows in the browser panel. */
+    sessionId: z.string().min(1),
+    /** Path of that session in the CodeDen app; works wherever CodeDen does. */
+    sessionLink: z.string().min(1),
+  }),
+  z.object({ status: z.literal("none") }),
+]);
+export type PreviewStatusResult = z.infer<typeof PreviewStatusResult>;
+
 /** The work key of a preview: by pull request when a number is given, else by branch. */
 export function previewWorkKey(target: { branch?: string; prNumber?: number }): string {
   if (target.prNumber !== undefined) return `${PREVIEW_WORK_KEY_PREFIX}pr-${target.prNumber}`;
   return `${PREVIEW_WORK_KEY_PREFIX}${(target.branch ?? "").replace(/\s+/g, "-")}`;
 }
+
+/** Query of `GET` and `DELETE /api/projects/:id/preview`: the same target as `start_preview`, as a query string. */
+export const PreviewTargetQuery = z
+  .object({
+    branch: z.string().trim().min(1).max(200).optional(),
+    prNumber: z.coerce.number().pipe(z.int().positive()).optional(),
+  })
+  .refine((v) => v.branch !== undefined || v.prNumber !== undefined, {
+    message: "Pass a branch or a prNumber",
+  });
+export type PreviewTargetQuery = z.infer<typeof PreviewTargetQuery>;

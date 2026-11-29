@@ -1,6 +1,5 @@
 import { StartPreviewInput, StopPreviewInput } from "@codeden/contracts";
-import { runTool } from "../../../services/exec";
-import { startPreview, stopPreview } from "../../../services/preview";
+import { previewDeps, startPreview, stopPreview } from "../../../services/preview";
 import { defineTool, ToolError } from "../../define";
 import { projectFor } from "../shared/helpers";
 
@@ -16,18 +15,7 @@ export const startPreviewTool = defineTool({
   handler: async (input, { services, projectId, sessionId }) => {
     const project = projectFor(services, projectId);
     try {
-      return await startPreview(
-        {
-          exec: runTool,
-          sessions: services.sessions,
-          archive: (id) => services.worktreeCleanup.archive(id, { force: true }),
-          sessionRepo: services.sessionRepo,
-          prBranch: async (id, n) => (await services.github.getPrStatus(id, n)).headBranch,
-        },
-        project,
-        input,
-        { sessionId },
-      );
+      return await startPreview(previewDeps(services), project, input, { sessionId });
     } catch (error) {
       throw new ToolError(error instanceof Error ? error.message : String(error));
     }
@@ -43,15 +31,5 @@ export const stopPreviewTool = defineTool({
   alwaysLoad: true,
   input: StopPreviewInput,
   handler: async (input, { services, projectId }) =>
-    stopPreview(
-      {
-        exec: runTool,
-        sessions: services.sessions,
-        archive: (id) => services.worktreeCleanup.archive(id, { force: true }),
-        sessionRepo: services.sessionRepo,
-        prBranch: async (id, n) => (await services.github.getPrStatus(id, n)).headBranch,
-      },
-      projectFor(services, projectId),
-      input,
-    ),
+    stopPreview(previewDeps(services), projectFor(services, projectId), input),
 });

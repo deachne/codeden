@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Project, Session, StartSessionRequest } from "@codeden/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { type PreviewDeps, startPreview, stopPreview } from "../src/services/preview";
+import {
+  type PreviewDeps,
+  previewDeps,
+  previewStatus,
+  startPreview,
+  stopPreview,
+} from "../src/services/preview";
 import { sampleSession } from "./helpers";
 
 /** A project folder, with or without a devServer in its `.codeden/project.json`. */
@@ -173,5 +179,45 @@ describe("start_preview", () => {
     const p = project("npm start");
     await startPreview(d, p, { branch: "pr-branch-7" });
     expect((await stopPreview(d, p, { prNumber: 7 })).status).toBe("stopped");
+  });
+});
+
+describe("preview status and the owner's start", () => {
+  it("reports a running preview and starts nothing", async () => {
+    const { d, start } = deps();
+    const p = project("npm start");
+    expect(await previewStatus(d, p, { prNumber: 7 })).toEqual({ status: "none" });
+    await startPreview(d, p, { prNumber: 7 });
+    expect(await previewStatus(d, p, { prNumber: 7 })).toEqual({
+      status: "running",
+      sessionId: "s1",
+      sessionLink: "/sessions/s1",
+    });
+    // The pull request and its branch are one preview.
+    expect((await previewStatus(d, p, { branch: "pr-branch-7" })).status).toBe("running");
+    expect(start).toHaveBeenCalledOnce();
+    await stopPreview(d, p, { prNumber: 7 });
+    expect(await previewStatus(d, p, { prNumber: 7 })).toEqual({ status: "none" });
+  });
+
+  it("records who started it: the owner from a button, a PM by default", async () => {
+    const { d, start } = deps();
+    const p = project("npm start");
+    await startPreview(d, p, { branch: "a" }, { kind: "user" });
+    await startPreview(d, p, { branch: "b" }, { sessionId: "pm1" });
+    expect(start.mock.calls[0]?.[0].startedBy).toEqual({ kind: "user", id: undefined });
+    expect(start.mock.calls[1]?.[0].startedBy).toEqual({ kind: "pm", id: "pm1" });
+  });
+
+  it("runs an open pull request from its head branch and a merged one from its base", async () => {
+    const pr = { state: "open", headBranch: "feat/x", baseBranch: "main" };
+    const getPrStatus = vi.fn(async () => pr);
+    const deps = previewDeps({ github: { getPrStatus } } as never, { cached: true });
+    expect(await deps.prBranch("p1", 7)).toBe("feat/x");
+    pr.state = "merged";
+    expect(await deps.prBranch("p1", 7)).toBe("main");
+    pr.state = "closed";
+    expect(await deps.prBranch("p1", 7)).toBe("feat/x");
+    expect(getPrStatus).toHaveBeenCalledWith("p1", 7, { cached: true });
   });
 });

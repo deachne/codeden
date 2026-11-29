@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { previewWorkKey, StartPreviewInput, StartPreviewResult, StopPreviewResult } from "../src";
+import {
+  PreviewStatusResult,
+  PreviewTargetQuery,
+  previewWorkKey,
+  StartPreviewInput,
+  StartPreviewResult,
+  StopPreviewResult,
+} from "../src";
 
 describe("preview contracts", () => {
   it("round-trips a started preview and a refusal", () => {
@@ -29,5 +36,18 @@ describe("preview contracts", () => {
     expect(StartPreviewInput.parse({ branch: "x" })).toEqual({ branch: "x" });
     expect(previewWorkKey({ branch: "feat/a b" })).toBe("preview:feat/a-b");
     expect(previewWorkKey({ branch: "x", prNumber: 7 })).toBe("preview:pr-7");
+  });
+});
+
+describe("preview status contracts", () => {
+  it("round-trips a running and a missing preview", () => {
+    const running = { status: "running", sessionId: "s1", sessionLink: "/sessions/s1" };
+    expect(PreviewStatusResult.parse(JSON.parse(JSON.stringify(running)))).toEqual(running);
+    expect(PreviewStatusResult.parse({ status: "none" })).toEqual({ status: "none" });
+    expect(PreviewStatusResult.safeParse({ status: "running" }).success).toBe(false);
+    // The query string carries the pull request number as text.
+    expect(PreviewTargetQuery.parse({ prNumber: "7" })).toEqual({ prNumber: 7 });
+    expect(PreviewTargetQuery.safeParse({}).success).toBe(false);
+    expect(PreviewTargetQuery.safeParse({ prNumber: "0" }).success).toBe(false);
   });
 });
