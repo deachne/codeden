@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rowToItemRecord } from "../src/db/rows";
+import { items } from "../src/db/schema";
 import { QuestionBroker } from "../src/services/sessions/questions";
 import { createGithubEnv, type GithubEnv } from "./support/github-env";
 
@@ -23,12 +25,22 @@ beforeEach(() => {
     waitMs: 4 * 60_000,
   });
 });
-afterEach(() => {
+afterEach(async () => {
+  broker.stop();
   vi.restoreAllMocks();
+  await env.close();
 });
 
+const askedCards = () =>
+  env.db.db
+    .select()
+    .from(items)
+    .all()
+    .map((r) => rowToItemRecord(r).item)
+    .filter((i) => i.kind === "user_question");
+
 describe("QuestionBroker shutdown", () => {
-  it("does not let the wait timer keep the process alive", async () => {
+  it("does not let the wait timer keep the process alive", () => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const real = globalThis.setTimeout;
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((
@@ -39,23 +51,31 @@ describe("QuestionBroker shutdown", () => {
       return t;
     }) as typeof setTimeout);
     const session = env.addSession({ status: "running" });
-    const controller = new AbortController();
-    void broker.ask(session.id, TURN, card, controller.signal);
-    const waitTimer = timers.find((t) => t.hasRef());
-    // Every timer the wait scheduled must be unref'd.
-    expect(waitTimer).toBeUndefined();
-    controller.abort();
-    env.close();
+    void broker.ask(session.id, TURN, card);
+    expect(timers.length).toBeGreaterThan(0);
+    expect(timers.filter((t) => t.hasRef())).toEqual([]);
   });
 
-  it("stop() releases a pending wait as pending and never touches the closed database", async () => {
+  it("stop() releases a pending wait as pending without marking the card answerable by chat", async () => {
+    const session = env.addSession({ status: "running" });
+    const asked = broker.ask(session.id, TURN, card, new AbortController().signal);
+    const append = vi.spyOn(env.store, "append");
+    broker.stop();
+    await expect(asked).resolves.toMatchObject({ status: "pending" });
+    // allowChatAnswer() would have appended an item.updated with answeredByChat.
+    expect(append).not.toHaveBeenCalled();
+    expect(askedCards()[0]).toMatchObject({ status: "in_progress" });
+    expect(askedCards()[0]?.answeredByChat).toBeUndefined();
+  });
+
+  it("an abort after stop() and after the database closed does nothing", async () => {
     const session = env.addSession({ status: "running" });
     const controller = new AbortController();
     const asked = broker.ask(session.id, TURN, card, controller.signal);
     broker.stop();
-    await expect(asked).resolves.toMatchObject({ status: "pending" });
-    env.close();
-    // An abort after shutdown must not query the closed database.
+    await asked;
+    await env.close();
     expect(() => controller.abort()).not.toThrow();
+    expect(() => broker.stop()).not.toThrow();
   });
 });
