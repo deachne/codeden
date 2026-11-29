@@ -43,6 +43,9 @@ describe("findModelPrice", () => {
 
   it("prices a vendor-prefixed id from the vendor's table, and only for the right provider", () => {
     expect(findModelPrice("opencode", "openai/gpt-6-luna", [], bundled)?.outputPerMTok).toBe(0.5);
+    expect(
+      findModelPrice("opencode", "anthropic/claude-sonnet-4-5-20250929", [], bundled)?.inputPerMTok,
+    ).toBe(3);
     expect(findModelPrice("opencode", "other/gpt-6-luna", [], bundled)).toBeNull();
     expect(findModelPrice("claude", "gpt-6-luna", [], bundled)).toBeNull();
   });

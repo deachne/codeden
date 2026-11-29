@@ -40,7 +40,7 @@ export function trackRecordText(row: FactoryScorecardRow | undefined): string {
     `Last ${TRACK_RECORD_DAYS} days: ${row.finished} finished`,
     `${mergeRate(row)} merged`,
     `${firstPassRate(row)} first pass`,
-    cost === "—" || cost === "Not priced" ? cost : `${cost} per merge`,
+    cost === "—" || cost === "Not priced" ? `cost per merge: ${cost}` : `${cost} per merge`,
   ].join(" · ");
 }
 
@@ -72,7 +72,13 @@ export function ModelNote({
   const record =
     trackRecord && scorecard.data
       ? trackRecordText(
-          findTrackRecord(scorecard.data, trackRecord, provider.id, [model, resolved ?? null]),
+          // `null` (the provider's default) only matches when no model is chosen.
+          findTrackRecord(
+            scorecard.data,
+            trackRecord,
+            provider.id,
+            resolved ? [model, resolved] : [model],
+          ),
         )
       : null;
   if (!price && !record) return null;
