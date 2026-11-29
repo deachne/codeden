@@ -461,6 +461,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       services.checksLoop.stop();
       services.inboxSettler.stop();
       services.updates.stop();
+      services.questions.stop();
       await searchBackfill.stop();
       await services.localStt.stop();
       await redetectorStopped;
