@@ -207,6 +207,9 @@ describe("preview status and the owner's start", () => {
     await startPreview(d, p, { branch: "b" }, { sessionId: "pm1" });
     expect(start.mock.calls[0]?.[0].startedBy).toEqual({ kind: "user", id: undefined });
     expect(start.mock.calls[1]?.[0].startedBy).toEqual({ kind: "pm", id: "pm1" });
+    // The opening brief names its real sender.
+    expect(start.mock.calls[0]?.[0].input?.from).toBe("codeden");
+    expect(start.mock.calls[1]?.[0].input?.from).toBe("pm");
   });
 
   it("runs an open pull request from its head branch and a merged one from its base", async () => {
