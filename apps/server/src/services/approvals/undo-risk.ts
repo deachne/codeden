@@ -84,6 +84,47 @@ const READ_ONLY_GIT = new Set(["status", "log", "diff", "show", "branch", "remot
 /** Wrappers whose arguments are the real command (`sudo rm`, `env X=1 rm`). */
 const WRAPPERS = new Set(["sudo", "env", "command", "builtin", "exec", "nohup", "time", "doas"]);
 
+/**
+ * Short flags of a wrapper that take the next word as their value (`sudo -u root`,
+ * `env -u VAR`), so that value is not mistaken for the program. `env -S` is left out on
+ * purpose: its value is a command line, and leaving it in place makes the program unknown
+ * (not undoable).
+ */
+const WRAPPER_VALUE_SHORT: Record<string, string> = {
+  sudo: "ughpCDRrtTU",
+  doas: "uC",
+  env: "uCP",
+  exec: "a",
+  time: "fo",
+};
+const WRAPPER_VALUE_LONG: Record<string, Set<string>> = {
+  sudo: new Set([
+    "--user",
+    "--group",
+    "--host",
+    "--prompt",
+    "--chdir",
+    "--chroot",
+    "--role",
+    "--type",
+    "--other-user",
+    "--close-from",
+  ]),
+  env: new Set(["--unset", "--chdir", "--default-signal", "--ignore-signal", "--block-signal"]),
+};
+
+/** Whether the wrapper flag `word` takes the following word as its value. */
+function wrapperFlagTakesValue(wrapper: string, word: string): boolean {
+  if (word.startsWith("--")) return WRAPPER_VALUE_LONG[wrapper]?.has(word) ?? false;
+  if (!/^-[A-Za-z]+$/.test(word)) return false;
+  const valueFlags = WRAPPER_VALUE_SHORT[wrapper] ?? "";
+  for (let i = 1; i < word.length; i++) {
+    // The first value flag in a cluster takes the rest of the word, or the next word if last.
+    if (valueFlags.includes(word[i] as string)) return i === word.length - 1;
+  }
+  return false;
+}
+
 const MOVERS = new Set(["mv", "move", "move-item", "mi"]);
 
 /** The program and its arguments, past wrappers and `VAR=value` assignments. */
@@ -91,14 +132,39 @@ function programWords(cmd: SimpleCommand): string[] {
   const words = [...cmd.words];
   while (words.length > 0) {
     const first = words[0] as string;
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(first) || WRAPPERS.has(baseName(first))) {
+    const wrapper = baseName(first);
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(first) || WRAPPERS.has(wrapper)) {
       words.shift();
-      while (words.length > 0 && (words[0] as string).startsWith("-")) words.shift();
+      while (words.length > 0 && (words[0] as string).startsWith("-")) {
+        const flag = words.shift() as string;
+        if (wrapperFlagTakesValue(wrapper, flag)) words.shift();
+      }
       continue;
     }
     break;
   }
   return words;
+}
+
+/** git options (before the subcommand) that take the next word as their value. */
+const GIT_VALUE_OPTIONS = new Set([
+  "-C",
+  "-c",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+  "--super-prefix",
+  "--config-env",
+  "--attr-source",
+]);
+
+/** The arguments of a git command from its subcommand on, with git's own options dropped. */
+function gitSubcommandArgs(args: string[]): string[] {
+  let i = 0;
+  while (i < args.length && (args[i] as string).startsWith("-")) {
+    i += GIT_VALUE_OPTIONS.has(args[i] as string) ? 2 : 1;
+  }
+  return args.slice(i);
 }
 
 function baseName(word: string): string {
@@ -113,6 +179,8 @@ function baseName(word: string): string {
 
 /** A path inside a user's Trash folder (`~/.Trash`, `$HOME/.Trash/x`, `/Users/me/.Trash`). */
 function isTrashPath(word: string): boolean {
+  // A `..` anywhere could climb out of the Trash (`~/.Trash/../x`), so it never counts.
+  if (word.split(/[\\/]/).includes("..")) return false;
   return /(^|[\\/])\.Trash([\\/]|$)/.test(word);
 }
 
@@ -171,16 +239,21 @@ function classify(cmd: SimpleCommand): Classified {
     return { kind: "read_only" };
   }
   if (program === "git") {
-    const sub = args.find((a) => !a.startsWith("-"));
+    // Without git's own options (`-C repo`, `-c k=v`), so the subcommand is found, not their value.
+    const gitArgs = gitSubcommandArgs(args);
+    const sub = gitArgs[0];
     if (sub === "clean" || sub === "rm") return { kind: "delete" };
-    if (sub === "branch" && args.some((a) => a === "-D" || a === "-d" || a === "--delete")) {
+    if (sub === "branch" && gitArgs.some((a) => a === "-D" || a === "-d" || a === "--delete")) {
       return { kind: "delete" };
     }
-    if (sub === "push" && args.some((a) => a === "--delete" || a === "-d"))
+    if (sub === "push" && gitArgs.some((a) => a === "--delete" || a === "-d"))
       return { kind: "delete" };
     if (sub && READ_ONLY_GIT.has(sub) && args.length <= 2) return { kind: "read_only" };
+    if (sub === "reset" && gitArgs.includes("--hard")) {
+      return { kind: "other", reason: "throws away all uncommitted edits in the project" };
+    }
     if (sub === "checkout") {
-      const form = args.includes("--") ? "path" : checkoutForm(args);
+      const form = gitArgs.includes("--") ? "path" : checkoutForm(gitArgs);
       // throws away unsaved edits to that file
       if (form === "path")
         return { kind: "other", reason: "throws away unsaved edits to that file" };
@@ -189,9 +262,9 @@ function classify(cmd: SimpleCommand): Classified {
     }
     if (sub === "restore") {
       const stagedOnly =
-        (args.includes("--staged") || args.includes("-S")) &&
-        !args.includes("--worktree") &&
-        !args.includes("-W");
+        (gitArgs.includes("--staged") || gitArgs.includes("-S")) &&
+        !gitArgs.includes("--worktree") &&
+        !gitArgs.includes("-W");
       if (!stagedOnly) {
         // throws away unsaved edits to that file
         return { kind: "other", reason: "throws away unsaved edits to that file" };
