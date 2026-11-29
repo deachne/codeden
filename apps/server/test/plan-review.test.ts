@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  PLAN_REVIEW_WORK_KEY_PREFIX,
   PLANNER_WORK_KEY,
   type Project,
   type ProviderInfo,
@@ -9,7 +10,7 @@ import {
   type StartSessionRequest,
   type StartSessionResponse,
 } from "@codeden/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Database, openDatabase } from "../src/db/client";
 import { EventStore } from "../src/events/store";
 import type { AnyServerTool } from "../src/mcp/define";
@@ -114,6 +115,8 @@ interface Env {
   costs: Map<string, number>;
   replies: Map<string, string>;
   planner: Session;
+  /** Runs inside the fake's `start`, before it returns the new session. */
+  hooks: { onStart?: (n: number) => void | Promise<void> };
 }
 
 async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<Env> {
@@ -138,6 +141,7 @@ async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<
   const sent: Env["sent"] = [];
   const costs = new Map<string, number>();
   const replies = new Map<string, string>();
+  const hooks: Env["hooks"] = {};
   let n = 0;
   const service = new PlanReviewService({
     events,
@@ -156,8 +160,16 @@ async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<
     sessions: {
       start: async (req: StartSessionRequest): Promise<StartSessionResponse> => {
         starts.push(req);
+        await hooks.onStart?.(starts.length);
         const id = `s-rev-${++n}`;
-        sessions.set(id, { id, projectId: project.id, status: "running" } as unknown as Session);
+        sessions.set(id, {
+          id,
+          projectId: project.id,
+          role: req.role,
+          workKey: req.workKey,
+          startedBy: req.startedBy,
+          status: "running",
+        } as unknown as Session);
         return { status: "started", sessionId: id };
       },
       send: async (id: string, req: { input: { text: string } }) => {
@@ -176,8 +188,19 @@ async function setup(opts: { plan?: boolean; planner?: boolean } = {}): Promise<
     turnsOf: (ids) => [...ids].map((id) => ({ costUsd: costs.get(id) ?? 0 })),
     archive: async () => undefined,
   });
-  return { project, service, starts, stopped, sent, sessions, costs, replies, planner };
+  return { project, service, starts, stopped, sent, sessions, costs, replies, planner, hooks };
 }
+
+const servicesOf = (env: Env) =>
+  ({
+    planReviews: env.service,
+    sessionRepo: {
+      find: (id: string) => {
+        const session = env.sessions.get(id);
+        return session ? { session } : undefined;
+      },
+    },
+  }) as unknown as AppServices;
 
 const finish = (env: Env, id: string, status = "idle") =>
   env.sessions.set(id, { ...(env.sessions.get(id) as Session), status } as Session);
@@ -323,23 +346,25 @@ describe("the reviews and the table", () => {
     });
   });
 
-  it("only lists the tools to the sessions they are for", async () => {
+  it("lists each tool by the session's shape, and the handlers keep the live checks", async () => {
     const env = await setup();
     const review = await started(env);
-    const services = { planReviews: env.service } as unknown as AppServices;
+    const services = servicesOf(env);
     const reviewer = review.reviewers[0]?.sessionId as string;
     const listed = (tool: { isAvailable?: AnyServerTool["isAvailable"] }, id: string) =>
       tool.isAvailable?.(services, { projectId: env.project.id, sessionId: id });
     expect(listed(submitPlanReview, reviewer)).toBe(true);
     expect(listed(submitPlanReview, "s-planner")).toBe(false);
-    // The table waits for the reviewers: the Planner has no way to settle it yet.
-    expect(listed(submitPlanOpinions, "s-planner")).toBe(false);
+    expect(listed(submitPlanOpinions, "s-planner")).toBe(true);
+    expect(listed(submitPlanOpinions, reviewer)).toBe(false);
+    // The table waits for the reviewers: the Planner can't settle it yet.
     expect(() => env.service.submitOpinions("s-planner", [ROW])).toThrow();
     for (const r of review.reviewers) finish(env, r.sessionId);
     await env.service.refresh();
-    expect(listed(submitPlanOpinions, "s-planner")).toBe(true);
-    expect(listed(submitPlanOpinions, reviewer)).toBe(false);
-    expect(listed(submitPlanReview, reviewer)).toBe(false);
+    expect(() => env.service.submitOpinions("s-planner", [ROW])).not.toThrow();
+    // A reviewer that is done can no longer hand in a report.
+    expect(env.service.isReviewer(reviewer)).toBe(false);
+    expect(() => env.service.submitReview(reviewer, "late")).toThrow();
   });
 
   it("can be cancelled while reviewers work, stopping them", async () => {
@@ -352,5 +377,136 @@ describe("the reviews and the table", () => {
     await expect(
       env.service.begin(env.project.id, { reviewers: ["codex"], capUsd: 3 }),
     ).resolves.toMatchObject({ status: "reviewing" });
+  });
+});
+
+describe("tool lists at session start (#240)", () => {
+  // Provider CLIs fetch `tools/list` once when a session starts, so what is listed must follow
+  // the session's shape, not the review's live state (which does not exist yet at that moment).
+  it("lists submit_plan_opinions to the Planner before any review exists", async () => {
+    const env = await setup();
+    expect(
+      submitPlanOpinions.isAvailable?.(servicesOf(env), {
+        projectId: env.project.id,
+        sessionId: "s-planner",
+      }),
+    ).toBe(true);
+    // The handler still refuses until a review is waiting for the table.
+    expect(() =>
+      submitPlanOpinions.handler({ rows: [ROW] }, {
+        services: servicesOf(env),
+        sessionId: "s-planner",
+      } as never),
+    ).toThrow("Only the Planner of a plan review can settle its table");
+  });
+
+  it("doesn't list the plan tools to an agent started by someone other than the owner", async () => {
+    const env = await setup();
+    env.sessions.set("s-pm", {
+      ...env.planner,
+      id: "s-pm",
+      startedBy: { kind: "agent" },
+    } as unknown as Session);
+    env.sessions.set("s-rev-pm", {
+      id: "s-rev-pm",
+      projectId: env.project.id,
+      role: "agent",
+      workKey: `${PLAN_REVIEW_WORK_KEY_PREFIX}abc:1`,
+      startedBy: { kind: "agent" },
+    } as unknown as Session);
+    const at = (tool: typeof submitPlanReview | typeof submitPlanOpinions, sessionId: string) =>
+      tool.isAvailable?.(servicesOf(env), { projectId: env.project.id, sessionId });
+    expect(at(submitPlanOpinions, "s-pm")).toBe(false);
+    expect(at(submitPlanReview, "s-rev-pm")).toBe(false);
+  });
+
+  it("lists submit_plan_review to a reviewer session not yet saved in a review", async () => {
+    const env = await setup();
+    env.sessions.set("s-rev-new", {
+      id: "s-rev-new",
+      projectId: env.project.id,
+      role: "agent",
+      workKey: `${PLAN_REVIEW_WORK_KEY_PREFIX}abc:1`,
+      startedBy: { kind: "user" },
+    } as unknown as Session);
+    const at = (sessionId: string) =>
+      submitPlanReview.isAvailable?.(servicesOf(env), { projectId: env.project.id, sessionId });
+    expect(at("s-rev-new")).toBe(true);
+    expect(at("s-planner")).toBe(false);
+  });
+});
+
+describe("begin records reviewers as they start (#240)", () => {
+  it("knows the first reviewer while the next one is still starting", async () => {
+    const env = await setup();
+    const known: boolean[] = [];
+    env.hooks.onStart = (n) => {
+      if (n === 2) known.push(env.service.isReviewer("s-rev-1"));
+    };
+    await env.service.begin(env.project.id, { reviewers: ["codex", "gemini"], capUsd: 3 });
+    expect(known).toEqual([true]);
+  });
+
+  it("settles on its own when every started reviewer finished while the others were starting", async () => {
+    const env = await setup();
+    env.hooks.onStart = (n) => {
+      if (n !== 2) return;
+      finish(env, "s-rev-1");
+      throw new Error("no CLI"); // the second reviewer never starts
+    };
+    const review = await env.service.begin(env.project.id, {
+      reviewers: ["codex", "gemini"],
+      capUsd: 3,
+    });
+    expect(review.reviewers).toHaveLength(1);
+    // No refresh and no event: `begin` itself has to pick the finished reviewer up.
+    await vi.waitFor(() => expect(env.service.latest(env.project.id)?.status).toBe("settling"));
+    await vi.waitFor(() => expect(env.sent).toHaveLength(1));
+  });
+
+  it("doesn't settle early when a reviewer finishes while the next one is starting", async () => {
+    const env = await setup();
+    env.hooks.onStart = (n) => {
+      if (n !== 2) return;
+      finish(env, "s-rev-1");
+      void env.service.refresh(); // what an event for the first reviewer would trigger
+    };
+    await env.service.begin(env.project.id, { reviewers: ["codex", "gemini"], capUsd: 3 });
+    await env.service.refresh();
+    expect(env.service.latest(env.project.id)?.status).toBe("reviewing");
+    expect(env.sent).toHaveLength(0);
+    finish(env, "s-rev-2");
+    await env.service.refresh();
+    expect(env.service.latest(env.project.id)?.status).toBe("settling");
+  });
+
+  it("stops a reviewer that started after the owner cancelled, and starts no more", async () => {
+    const env = await setup();
+    env.hooks.onStart = async (n) => {
+      if (n === 2) await env.service.cancel(env.project.id);
+    };
+    const review = await env.service.begin(env.project.id, {
+      reviewers: ["codex", "gemini", "cursor"],
+      capUsd: 3,
+    });
+    expect(env.starts.map((s) => s.provider)).toEqual(["codex", "gemini"]);
+    expect(env.stopped).toContain("s-rev-1");
+    expect(env.stopped).toContain("s-rev-2");
+    expect(review.status).toBe("cancelled");
+    expect(env.service.latest(env.project.id)?.status).toBe("cancelled");
+    expect(env.service.latest(env.project.id)?.reviewers.map((r) => r.sessionId)).toEqual([
+      "s-rev-1",
+    ]);
+  });
+
+  it("leaves no review behind when no reviewer could start", async () => {
+    const env = await setup();
+    env.hooks.onStart = () => {
+      throw new Error("no CLI");
+    };
+    await expect(
+      env.service.begin(env.project.id, { reviewers: ["codex"], capUsd: 3 }),
+    ).rejects.toThrow("no CLI");
+    expect(env.service.latest(env.project.id)).toBeNull();
   });
 });

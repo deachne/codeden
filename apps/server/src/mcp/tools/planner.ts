@@ -14,7 +14,7 @@ import { asTool, forSession } from "./factory/shared";
  * PM or the orchestrator started with the same work key is not one, so no agent can rewrite the
  * vision through this tool on its own.
  */
-function plannerSession(
+export function plannerSession(
   services: AppServices,
   sessionId: string,
 ): (Session & { projectId: string }) | undefined {

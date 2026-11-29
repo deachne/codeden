@@ -64,6 +64,8 @@ const sum = (rows: Array<{ costUsd: number }>) =>
 export class PlanReviewService {
   private unsubscribe: (() => void) | undefined;
   private chain: Promise<void> = Promise.resolve();
+  /** Reviews whose reviewers `begin` is still starting: `advance` leaves them alone. */
+  private readonly starting = new Set<string>();
 
   constructor(private readonly deps: PlanReviewDeps) {}
 
@@ -156,52 +158,76 @@ export class PlanReviewService {
       })(),
       plan: plan.contents,
     });
-    const reviewers: PlanReviewer[] = [];
-    let firstError: unknown;
-    for (const [n, pick] of picks.entries()) {
-      try {
-        const started = await this.deps.sessions.start(
-          StartSessionRequest.parse({
-            projectId: project.id,
-            role: "agent",
-            provider: pick.providerId,
-            // A reviewer reads and runs checks; it never edits (§11.2). Only providers that
-            // enforce it are offered.
-            autonomy: "read_only",
-            purpose: "Give a second opinion on the project plan",
-            workKey: `${PLAN_REVIEW_WORK_KEY_PREFIX}${id}:${n + 1}`,
-            title: `Second opinion on the plan: ${pick.displayName}`.slice(0, 200),
-            startedBy: { kind: "user" },
-            input: { text: brief, attachments: [], from: "codeden" } satisfies UserInput,
-          }),
-        );
-        reviewers.push({
-          sessionId: sessionOf(started),
-          providerId: pick.providerId,
-          displayName: pick.displayName,
-          status: "running",
-          text: null,
-          costUsd: 0,
-        });
-      } catch (error) {
-        firstError ??= error;
-        this.deps.log?.(`plan review: ${pick.displayName} did not start: ${errorMessage(error)}`);
-      }
-    }
-    if (reviewers.length === 0)
-      throw firstError ?? conflict("No reviewer could start", "plan_review_failed");
-    return this.deps.store.save({
+    const draft: PlanReview = {
       id,
       projectId: project.id,
       status: "reviewing",
       planSha256: sha256(plan.contents),
       capUsd: req.capUsd,
-      reviewers,
+      reviewers: [],
       settlerSessionId: planner.id,
       rows: [],
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    let saved: PlanReview | undefined;
+    let firstError: unknown;
+    this.starting.add(id);
+    try {
+      for (const [n, pick] of picks.entries()) {
+        // The owner may have cancelled while an earlier reviewer was starting.
+        if (this.deps.store.get(id)?.status === "cancelled") break;
+        try {
+          const started = await this.deps.sessions.start(
+            StartSessionRequest.parse({
+              projectId: project.id,
+              role: "agent",
+              provider: pick.providerId,
+              // A reviewer reads and runs checks; it never edits (§11.2). Only providers that
+              // enforce it are offered.
+              autonomy: "read_only",
+              purpose: "Give a second opinion on the project plan",
+              workKey: `${PLAN_REVIEW_WORK_KEY_PREFIX}${id}:${n + 1}`,
+              title: `Second opinion on the plan: ${pick.displayName}`.slice(0, 200),
+              startedBy: { kind: "user" },
+              input: { text: brief, attachments: [], from: "codeden" } satisfies UserInput,
+            }),
+          );
+          // Record each reviewer as soon as it runs, so it counts as a reviewer (and its report
+          // is accepted) while the next ones are still starting. Read the record afresh: an
+          // earlier reviewer may have handed in its report meanwhile.
+          const base = this.deps.store.get(id) ?? draft;
+          if (base.status !== "reviewing") {
+            // Cancelled meanwhile: this session isn't in the review, so stop it here.
+            await this.deps.sessions.stop(sessionOf(started)).catch(() => undefined);
+            break;
+          }
+          saved = this.deps.store.save({
+            ...base,
+            reviewers: [
+              ...base.reviewers,
+              {
+                sessionId: sessionOf(started),
+                providerId: pick.providerId,
+                displayName: pick.displayName,
+                status: "running",
+                text: null,
+                costUsd: 0,
+              } satisfies PlanReviewer,
+            ],
+          });
+        } catch (error) {
+          firstError ??= error;
+          this.deps.log?.(`plan review: ${pick.displayName} did not start: ${errorMessage(error)}`);
+        }
+      }
+    } finally {
+      this.starting.delete(id);
+    }
+    if (!saved) throw firstError ?? conflict("No reviewer could start", "plan_review_failed");
+    // Anything that finished while the others were starting is picked up now.
+    this.enqueue();
+    return this.deps.store.get(id) ?? saved;
   }
 
   // ------------------------------------------------------------ agent tools
@@ -291,7 +317,9 @@ export class PlanReviewService {
 
   private async advanceAll(): Promise<void> {
     for (const review of this.deps.store.open()) {
-      if (review.status === "reviewing") await this.advance(review.id);
+      if (review.status === "reviewing" && !this.starting.has(review.id)) {
+        await this.advance(review.id);
+      }
     }
   }
 
