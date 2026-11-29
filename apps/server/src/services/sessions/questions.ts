@@ -77,6 +77,7 @@ export interface QuestionBrokerDeps {
 export class QuestionBroker {
   private readonly waiters = new Map<string, (outcome: AskOutcome) => void>();
   private readonly late = new Map<string, { sessionId: string; handler: LateAnswer }>();
+  private stopped = false;
 
   constructor(private readonly deps: QuestionBrokerDeps) {}
 
@@ -112,6 +113,8 @@ export class QuestionBroker {
     }
     const outcome = new Promise<AskOutcome>((resolve) => {
       const timer = setTimeout(() => timedOut(), this.waitMs);
+      // A waiting question must never keep the process alive on its own.
+      timer.unref?.();
       const timedOut = () => {
         finish({ status: "pending", requestId });
         this.allowChatAnswer(sessionId, requestId);
@@ -128,6 +131,17 @@ export class QuestionBroker {
     });
     this.put(sessionId, turn, item);
     return outcome;
+  }
+
+  /**
+   * Shut down: release every waiting `ask` as `pending` (clearing its timer and abort listener)
+   * and stop touching the database, so a timer or abort that fires after the server closed it
+   * does nothing. Safe to call more than once.
+   */
+  stop(): void {
+    this.stopped = true;
+    for (const [requestId, finish] of [...this.waiters]) finish({ status: "pending", requestId });
+    this.late.clear();
   }
 
   /**
@@ -243,6 +257,7 @@ export class QuestionBroker {
    * says a typed chat reply answers it (the reply closes it, see `answerOpenWithText`).
    */
   private allowChatAnswer(sessionId: string, requestId: string): void {
+    if (this.stopped) return;
     const record = this.find(sessionId, requestId);
     const item = record?.item;
     if (!record || item?.kind !== "user_question" || item.status !== "in_progress") return;
