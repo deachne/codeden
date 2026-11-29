@@ -517,24 +517,39 @@ export class AutomationService implements AutomationPort {
     const touched = new Set<string>();
     for (const e of events)
       if (e.sessionId && this.sessionRuns.has(e.sessionId)) touched.add(e.sessionId);
-    for (const sessionId of touched) {
-      const runId = this.sessionRuns.get(sessionId);
-      const run = runId ? this.runs.find(runId) : undefined;
-      const session = this.deps.repo.find(sessionId)?.session;
-      if (!run || !session) {
-        this.sessionRuns.delete(sessionId);
-        continue;
-      }
-      // Its work may move to another provider: `sessionMoved` follows it, or a later event settles.
-      if (this.deps.switching?.(sessionId)) continue;
-      if (run.recipe) {
-        // A recipe's session ending is a step ending: the run goes on to its next step.
-        const going = runStatusForSession(session.status, lastTurnStatus(this.deps.db, session));
-        if (going !== "queued" && going !== "running") void this.recipe.poke(run.id);
-        continue;
-      }
-      const next = this.executor.syncFromSession(run, session) ?? run;
-      if (next.status !== "queued" && next.status !== "running") this.sessionRuns.delete(sessionId);
+    for (const sessionId of touched) this.syncSession(sessionId);
+  }
+
+  private syncSession(sessionId: string): void {
+    const runId = this.sessionRuns.get(sessionId);
+    const run = runId ? this.runs.find(runId) : undefined;
+    const session = this.deps.repo.find(sessionId)?.session;
+    if (!run || !session) {
+      this.sessionRuns.delete(sessionId);
+      return;
+    }
+    // Its work may move to another provider: `sessionMoved` follows it, or a later event settles.
+    if (this.deps.switching?.(sessionId)) return;
+    if (run.recipe) {
+      // A recipe's session ending is a step ending: the run goes on to its next step.
+      const going = runStatusForSession(session.status, lastTurnStatus(this.deps.db, session));
+      if (going !== "queued" && going !== "running") void this.recipe.poke(run.id);
+      return;
+    }
+    const next = this.executor.syncFromSession(run, session) ?? run;
+    if (next.status !== "queued" && next.status !== "running") this.sessionRuns.delete(sessionId);
+  }
+
+  /**
+   * The limit switch let go of a session without moving its work (no provider could take it, or
+   * the handoff failed): the run is settled from the session as it is now, as no further event
+   * of the session may come to do it.
+   */
+  sessionKept(sessionId: string): void {
+    try {
+      this.syncSession(sessionId);
+    } catch (error) {
+      this.deps.log?.(`automations: ${errorMessage(error)}`);
     }
   }
 

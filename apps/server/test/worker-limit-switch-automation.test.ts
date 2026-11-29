@@ -1,6 +1,7 @@
 import { agentEventToNewEvent, defaultSettings, type ProviderInfo } from "@codeden/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AutomationService } from "../src/services/automations/automation-service";
+import { AutoRetry } from "../src/services/sessions/auto-retry";
 import { handoffPlan } from "../src/services/sessions/handoff";
 import { WorkerLimitSwitch } from "../src/services/sessions/worker-limit-switch";
 import { SettingsStore } from "../src/settings-store";
@@ -207,4 +208,138 @@ describe("WorkerLimitSwitch.claim guards", () => {
     await sw.idle();
     expect(switched).toEqual([s.id]);
   });
+});
+
+describe("an automation run whose limit switch ends without moving the work", () => {
+  let env: GithubEnv;
+  let automations: AutomationService;
+  let sw: WorkerLimitSwitch;
+  let retry: AutoRetry;
+  /** The retry service says nothing when it takes the session (no event of it follows). */
+  let quiet: boolean;
+  let release: () => void;
+  const settle = () => new Promise((r) => setImmediate(r));
+  const providers = ["claude", "codex"].map(
+    (id) => ({ id, displayName: id, models: [], capabilities: {} }) as unknown as ProviderInfo,
+  );
+
+  beforeEach(() => {
+    env = createGithubEnv();
+    quiet = false;
+    const gate = new Promise<string[]>((resolve) => {
+      release = () => resolve(["claude", "codex"]);
+    });
+    // As the container wires them: the automations and the switch ask each other's state.
+    automations = new AutomationService({
+      db: env.db.db,
+      store: env.store,
+      settings: new SettingsStore(`${env.dir}/settings.json`),
+      projects: { list: () => [] } as never,
+      sessions: {} as never,
+      repo: env.repo,
+      inbox: env.inbox,
+      orchestration: () => ({}) as never,
+      github: {} as never,
+      home: `${env.dir}/home`,
+      rescanMs: 0,
+      switching: (id: string) => sw.isSwitching(id),
+    } as never);
+    retry = new AutoRetry({
+      db: env.db.db,
+      store: env.store,
+      repo: env.repo,
+      inbox: env.inbox,
+      settings: () => defaultSettings(),
+      send: async () => {},
+      holds: (id) => sw.isSwitching(id),
+      now: () => Date.parse(RESET) - 60_000,
+    });
+    sw = new WorkerLimitSwitch({
+      store: env.store,
+      repo: env.repo,
+      sessions: {
+        switchProvider: async () => {
+          throw new Error("the handoff failed");
+        },
+      },
+      retries: { evaluate: (id) => (quiet ? undefined : retry.evaluate(id)) },
+      inbox: env.inbox,
+      projects: { get: () => env.githubProject },
+      settings: { get: () => defaultSettings() },
+      runner: { providers: () => providers },
+      ready: () => gate,
+      moved: (from, to) => automations.sessionMoved(from, to),
+      kept: (session) => automations.sessionKept(session.id),
+      timezone: () => "UTC",
+    });
+  });
+  afterEach(async () => {
+    sw.stop();
+    retry.stop();
+    automations.stop();
+    await env.close();
+  });
+
+  it("settles the run from its session instead of leaving it running", () => lingering(false));
+
+  it("settles it even when nothing the retry service does is an event of the session", () =>
+    lingering(true));
+
+  async function lingering(silent: boolean): Promise<void> {
+    quiet = silent;
+    const session = env.addSession({
+      provider: "claude",
+      status: "idle",
+      branch: "codeden/x",
+      projectId: env.githubProject.id,
+      automationRunId: "run-1",
+    });
+    automations.runs.save({
+      id: "run-1",
+      automationId: "a1",
+      projectId: env.githubProject.id,
+      status: "running",
+      triggeredBy: "cron",
+      startedBy: { kind: "automation", id: "a1" },
+      purpose: "x",
+      workKey: "automation:k",
+      scope: { projectId: env.githubProject.id },
+      progress: null,
+      skipReason: null,
+      sessionId: session.id,
+      startedAt: "2026-11-20T10:00:00.000Z",
+      finishedAt: null,
+      error: null,
+    } as never);
+    // The server's start order: the limit switch first, then the automations and the retries.
+    sw.start();
+    automations.start();
+    retry.start();
+    env.store.append(
+      [
+        { type: "thread.started", thread: { id: T } },
+        { type: "turn.started", threadId: T, turnId: "u1" },
+        {
+          type: "turn.failed",
+          threadId: T,
+          turnId: "u1",
+          error: { message: "Limit", kind: "usage_limit", retryAt: RESET },
+        },
+      ].map((e) => agentEventToNewEvent(session.id, e as never)),
+    );
+    await settle();
+    // The switch is still deciding: the run waits for it.
+    expect(sw.isSwitching(session.id)).toBe(true);
+    expect(automations.runs.get("run-1").status).toBe("running");
+    expect(retry.pending()).toEqual([]);
+    release();
+    await sw.idle();
+    await settle();
+    await settle();
+    // The handoff failed and no other event came: the run must not linger in `running`.
+    expect(sw.isSwitching(session.id)).toBe(false);
+    expect(automations.runs.get("run-1").status).toBe("failed");
+    // The retry service took the session once the switch let go of it.
+    if (!silent) expect(retry.pending()).toEqual([session.id]);
+  }
 });
