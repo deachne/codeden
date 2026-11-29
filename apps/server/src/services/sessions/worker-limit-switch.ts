@@ -184,13 +184,26 @@ export class WorkerLimitSwitch {
     const fallback = afterLimit(found?.startMeta?.fallback ?? null, session.provider, retryAt, now);
     const settings = this.deps.settings.get().providers;
     const project = session.projectId ? this.deps.projects.get(session.projectId) : null;
+    const ready = await this.readyProviders();
+    // The session may have changed while the providers were looked at (a message sent to it, an
+    // archive, a handoff by the person): the work moves only if it still can.
+    const live = this.deps.repo.find(session.id);
+    if (
+      !live ||
+      live.session.archivedAt ||
+      live.startMeta?.handedOffTo ||
+      handoffBlocker(live.session, this.deps.repo.turnCount(session.id))
+    ) {
+      return false;
+    }
+    const current = live.session;
     const to = pickFallback({
       preferred: [settings.agent.provider, project && projectDefaultProvider(project)],
       providers: this.deps.runner.providers(),
-      ready: await this.readyProviders(),
+      ready,
       limited: fallback.limited,
       now,
-      canRun: (p) => canTakeOver(session, p),
+      canRun: (p) => canTakeOver(current, p),
     });
     const at = { threadId: event.threadId, turnId: event.turnId };
     if (!to) {

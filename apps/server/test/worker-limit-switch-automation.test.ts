@@ -215,6 +215,8 @@ describe("an automation run whose limit switch ends without moving the work", ()
   let automations: AutomationService;
   let sw: WorkerLimitSwitch;
   let retry: AutoRetry;
+  /** The retry service says nothing when it takes the session (no event of it follows). */
+  let quiet: boolean;
   let release: () => void;
   const settle = () => new Promise((r) => setImmediate(r));
   const providers = ["claude", "codex"].map(
@@ -223,6 +225,7 @@ describe("an automation run whose limit switch ends without moving the work", ()
 
   beforeEach(() => {
     env = createGithubEnv();
+    quiet = false;
     const gate = new Promise<string[]>((resolve) => {
       release = () => resolve(["claude", "codex"]);
     });
@@ -259,7 +262,7 @@ describe("an automation run whose limit switch ends without moving the work", ()
           throw new Error("the handoff failed");
         },
       },
-      retries: retry,
+      retries: { evaluate: (id) => (quiet ? undefined : retry.evaluate(id)) },
       inbox: env.inbox,
       projects: { get: () => env.githubProject },
       settings: { get: () => defaultSettings() },
@@ -277,7 +280,13 @@ describe("an automation run whose limit switch ends without moving the work", ()
     await env.close();
   });
 
-  it("settles the run from its session instead of leaving it running", async () => {
+  it("settles the run from its session instead of leaving it running", () => lingering(false));
+
+  it("settles it even when nothing the retry service does is an event of the session", () =>
+    lingering(true));
+
+  async function lingering(silent: boolean): Promise<void> {
+    quiet = silent;
     const session = env.addSession({
       provider: "claude",
       status: "idle",
@@ -331,6 +340,6 @@ describe("an automation run whose limit switch ends without moving the work", ()
     expect(sw.isSwitching(session.id)).toBe(false);
     expect(automations.runs.get("run-1").status).toBe("failed");
     // The retry service took the session once the switch let go of it.
-    expect(retry.pending()).toEqual([session.id]);
-  });
+    if (!silent) expect(retry.pending()).toEqual([session.id]);
+  }
 });
